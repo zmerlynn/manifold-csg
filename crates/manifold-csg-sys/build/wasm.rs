@@ -28,10 +28,9 @@ use std::{
 // build.rs instead of a cmake file).
 
 const WASM_CXX_SHIM_GIT: &str = "https://github.com/zmerlynn/wasm-cxx-shim.git";
-// v0.7.0's tested pin is manifold master 74493803 (pre-4.0), the same commit
-// `next` pins, so the wasm-uu lane builds exactly the shim's tested pin.
-// Build.rs still passes `-DMANIFOLD_GIT_TAG=<our pin>` (below), so a pin move
-// on our side is what the lane builds, tested by the shim or not.
+// v0.8.0's tested pin is manifold master 2cac6b03 (pre-4.0), the same as
+// `next`'s. build.rs passes `-DMANIFOLD_GIT_TAG=<our pin>` (below), so the
+// wasm-uu lane builds our pin even when the two drift apart.
 //
 // The shim's helper ships no carry-patches for default-pin builds (it passes
 // GIT_TAG straight to FetchContent, and patches only arrive via the caller's
@@ -52,7 +51,7 @@ const WASM_CXX_SHIM_GIT: &str = "https://github.com/zmerlynn/wasm-cxx-shim.git";
 // "...";`, alone on its line, with no trailing comment, and declared only
 // once. scripts/pins.py reads it by matching that exact line, for the
 // upstream-watch check.
-const WASM_CXX_SHIM_TAG: &str = "v0.7.0";
+const WASM_CXX_SHIM_TAG: &str = "v0.8.0";
 
 /// Diagnostic context populated up-front in `build_wasm_unknown_unknown()`,
 /// passed to `bail_with_diagnostics()` so cmake/clang failures emit the
