@@ -26,14 +26,57 @@ Tracks upstream manifold master on its way to 4.0. Not published yet. See the
 - Gone, because upstream removed them: `Manifold::smooth_f32`,
   `smooth_f64`, `smooth_f64_with_context` and `smooth_out` (use
   `smooth_by_normals`, or supply tangents through `MeshGL`), and
-  `Manifold::set_tolerance` / `get_tolerance` (see
-  `set_relative_precision` below), and `MeshGL::tolerance` /
-  `MeshGL64::tolerance`.
+  `Manifold::set_tolerance` / `get_tolerance` (see `with_precision`
+  below), and `MeshGL::tolerance` / `MeshGL64::tolerance`.
 - `MeshGL::merge` / `MeshGL64::merge` take a `tolerance`. Pass `0.0` for
   the old behavior (the bounding-box baseline).
-- New: `Manifold::winding_number`, `set_relative_precision` /
-  `get_relative_precision` (process-global, default `1e-12`), and
-  `manifold_version`.
+- New: `Manifold::winding_number` and `manifold_version`.
+- Relative precision is per manifold. `Manifold::with_precision` sets it
+  for later operations, `Manifold::precision` reads it, and
+  `Manifold::MIN_RELATIVE_PRECISION` (`1e-12`) is the floor.
+- **Behavioral:** a manifold built from a `MeshGL64` (including
+  `from_mesh_f64`) gets `1e-12`, as before. One built from a `MeshGL`
+  (`from_mesh_f32`) and every built shape (`cube`, `sphere`, `extrude`,
+  `revolve`, ...) get `f32::EPSILON` (about `1.2e-7`). A boolean uses the
+  smallest precision of its non-empty inputs (3.x used the largest
+  tolerance), so booleans of primitives alone now treat faces within float
+  precision as coplanar and can give fewer triangles. Call
+  `.with_precision(Manifold::MIN_RELATIVE_PRECISION)` on one input to keep
+  the old result.
+- **Behavioral:** `extrude` and `revolve` of an empty profile, and
+  `trim_by_plane` of an empty manifold, give an empty manifold with no
+  error instead of `InvalidConstruction` or `NonFiniteVertex`. Check
+  `is_empty()`.
+- **Behavioral:** building a manifold from a mesh keeps degenerate
+  triangles and redundant coplanar vertices. Call the new
+  `Manifold::remove_degenerates` to clean them as 0.4 did.
+- **Behavioral:** these used to be clamped or ignored and now give
+  `InvalidConstruction`: a negative `scale_x` / `scale_y` in
+  `extrude_with_options` (it was clamped to 0), a zero or non-finite
+  `mirror` normal (it gave an empty manifold), a zero or non-finite plane
+  in `split_by_plane` / `trim_by_plane`. A non-finite point in `hull_pts`
+  gives `NonFiniteVertex`.
+- **Behavioral:** `CrossSection::simplify` re-applies the fill rule when it
+  removes vertices, so a coarse simplify no longer leaves self-overlapping
+  contours.
+- **Behavioral:** `to_obj` writes coordinates in scientific notation with
+  16 digits after the decimal point, and an empty manifold's header says
+  `epsilon = -1`.
+- **Behavioral:** an `ExecutionContext` reused for a call that evaluates no
+  booleans (a query on an already evaluated manifold) keeps the progress of
+  its last evaluation. It used to reset. A new context reads `1.0`.
+- Upstream kernel fixes change output for some inputs: `calculate_curvature`
+  (finite for nearly collinear edges, obtuse dihedral angles kept),
+  `CrossSection::offset` with `Miter` / `Square` joins and very short edges,
+  `cylinder` with an extreme taper ratio, `CrossSection::mirror` with a tiny
+  or huge normal, `hull` / `hull_pts` on near-coplanar points, `min_gap` at
+  large or small model scales, and boolean triangle orientation cleanup.
+- New: `Manifold::warp_batch` and `CrossSection::warp_batch`, which call
+  the closure once with every vertex instead of once per vertex.
+- `CsgError`'s message for a manifold3d status now includes upstream's
+  text for the code, for example
+  `manifold3d status NotManifold: Not manifold`. Match the code, not the
+  text.
 - **Behavioral:** primitives (`cube`, `sphere`, ...) now start with
   original ID 0 instead of a unique one, so after a boolean their faces
   share a run and can merge. Call `as_original(-1)` on an input to keep

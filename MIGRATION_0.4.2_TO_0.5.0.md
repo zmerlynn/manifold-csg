@@ -176,15 +176,36 @@ Upstream removed the mesh-plus-sharpened-edges `Smooth` constructors and
 ## Per-manifold tolerance is gone
 
 `Manifold::set_tolerance` and `get_tolerance` are gone. Upstream replaced them
-with one process-global relative precision:
+with a relative precision that each manifold carries:
 
 ```diff
 -let m = m.set_tolerance(1e-6);
-+manifold_csg::set_relative_precision(1e-6);
++let m = m.with_precision(1e-6 / scale); // scale: largest |bounding box coordinate|
+-let t = m.get_tolerance();
++let t = m.epsilon(); // precision() times the bounding box scale
 ```
 
-The default is `1e-12` (double precision), and smaller values are clamped to
-it. It affects every operation started afterwards, in every thread.
+A boolean uses the smallest precision of its inputs, where 3.x used the largest
+tolerance. So for later booleans to merge within `t`, call `with_precision` on
+every input, not just one.
+
+`with_precision` affects later operations on that manifold, and `precision()`
+reads it back. Values below `Manifold::MIN_RELATIVE_PRECISION` (`1e-12`) are
+raised to it, and `0.0`, negative or non-finite values give `f32::EPSILON`. To
+remove detail now, rather than merge more in later operations, use
+`simplify(t)`.
+
+**Behavioral:** the default depends on where the manifold came from. A manifold
+built from a `MeshGL64` (including `from_mesh_f64`) gets `1e-12`, the same as
+3.x's default. One built from a `MeshGL` (`from_mesh_f32`) and every built shape
+(`cube`, `sphere`, `cylinder`, `extrude`, `revolve`, `hull_pts`, ...) get
+`f32::EPSILON`, about `1.2e-7`. A boolean uses the smallest precision of its
+non-empty inputs (an empty boolean result uses the smallest of all of them),
+and other operations keep their input's. So a boolean with
+one `from_mesh_f64` input stays at double precision, but booleans of primitives
+alone treat faces within float precision as coplanar and can give fewer
+triangles. Call `.with_precision(Manifold::MIN_RELATIVE_PRECISION)` on one input
+to keep the 3.x result.
 
 `MeshGL::tolerance` and `MeshGL64::tolerance` are gone too: a mesh no longer
 carries a tolerance. `merge` takes it instead:
@@ -195,6 +216,52 @@ carries a tolerance. `merge` takes it instead:
 ```
 
 A larger value welds open-edge vertices up to that far apart.
+
+## Behavioral: empty profiles give empty results
+
+`Manifold::extrude` and `revolve` of an empty cross-section (or one whose
+contours are all too short, or for `revolve` all at negative X), and
+`trim_by_plane` of an empty manifold, give an empty manifold with no error.
+They used to give `InvalidConstruction` or `NonFiniteVertex`. Check
+`is_empty()` instead of the status. A zero height or angle is still
+`InvalidConstruction`.
+
+## Behavioral: mesh constructors keep degenerate triangles
+
+`from_mesh_f64`, `from_meshgl64` and the f32 forms no longer remove degenerate
+triangles or collapse redundant coplanar vertices. Call `remove_degenerates()`
+on the result to clean them as 0.4 did.
+
+## Behavioral: invalid parameters that used to be clamped are errors
+
+These give `InvalidConstruction` now (check `status()`):
+
+- a negative `scale_x` or `scale_y` in `extrude_with_options`, which was
+  clamped to 0. Clamp it yourself for the old result.
+- a zero or non-finite `mirror` normal, which gave an empty manifold.
+- a zero or non-finite normal, or a non-finite offset, in `split_by_plane` and
+  `trim_by_plane`.
+
+A non-finite point in `hull_pts` now gives `NonFiniteVertex`.
+
+## Behavioral: smaller output changes
+
+- `CrossSection::simplify` re-applies the fill rule when it removes vertices,
+  so a coarse simplify no longer leaves self-overlapping contours.
+- `to_obj` writes coordinates in scientific notation with 16 digits after the
+  decimal point.
+- An `ExecutionContext` reused for a call that evaluates no booleans keeps the
+  progress of its last evaluation instead of resetting it.
+- Upstream kernel fixes change output for some inputs: `calculate_curvature`,
+  `CrossSection::offset` with `Miter` / `Square` joins, `cylinder` with an
+  extreme taper, `CrossSection::mirror` with a tiny or huge normal, `hull` on
+  near-coplanar points, and `min_gap` at large or small scales.
+
+## Error messages
+
+`CsgError::ManifoldStatus` now prints upstream's text for the code, for example
+`manifold3d status NotManifold: Not manifold`. Match the `ManifoldError` value
+rather than the text.
 
 ## Behavioral: `face_id` is empty unless the input had face IDs
 
@@ -233,7 +300,12 @@ triangles has to find the triangle another way.
 ## New
 
 - `Manifold::winding_number(point)`.
-- `set_relative_precision` / `get_relative_precision` (see above).
+- `Manifold::with_precision`, `precision` and `MIN_RELATIVE_PRECISION` (see
+  above).
+- `Manifold::remove_degenerates`.
+- `Manifold::warp_batch` and `CrossSection::warp_batch`: like `warp`, but the
+  closure runs once with every vertex as a `&mut [[f64; 3]]` (or `[f64; 2]`)
+  slice it can rewrite in place.
 - `CircularQuality` (see above).
 - `MeshGLOptions` / `MeshGL64Options` builders `run_transform`, `run_flags` and
   `face_id`.
@@ -310,9 +382,25 @@ If you would rather hand this to an assistant, the following is enough context:
 >   `calculate_normals` if needed), or pass halfedge tangents through
 >   `MeshGL64::new_with_tangents` and `refine`. Ask me if the intent is
 >   unclear.
-> - `Manifold::set_tolerance(t)` is gone. Use the global
->   `manifold_csg::set_relative_precision(t)` once, and remove
->   `get_tolerance` calls.
+> - `Manifold::set_tolerance(t)` is gone. If the code wanted later booleans
+>   to merge within `t`, call `.with_precision(t / scale)` on each input,
+>   where `scale` is its largest absolute bounding box coordinate. If it
+>   wanted detail removed, use `.simplify(t)`. Replace `get_tolerance()`
+>   with `epsilon()`. Ask me if unsure which was meant.
+> - Booleans of primitives (`cube`, `sphere`, ...) and `from_mesh_f32`
+>   meshes now run at float precision. Where code compares triangle or
+>   vertex counts, or needs double precision, call
+>   `.with_precision(Manifold::MIN_RELATIVE_PRECISION)` on one input.
+> - `extrude`/`revolve` of an empty profile and `trim_by_plane` of an empty
+>   manifold are no longer errors: replace status checks for that case with
+>   `is_empty()`.
+> - Mesh constructors keep degenerate triangles and redundant coplanar
+>   vertices: add `.remove_degenerates()` where code relied on them being
+>   cleaned.
+> - A negative extrude scale, a zero `mirror` normal and a bad plane in
+>   `split_by_plane` / `trim_by_plane` now give `InvalidConstruction`, and a
+>   non-finite `hull_pts` point gives `NonFiniteVertex`: flag code that
+>   passed them on purpose.
 > - `MeshGL::merge()` / `MeshGL64::merge()` take a tolerance: use
 >   `merge(0.0)` for the old behavior. Remove `MeshGL::tolerance()` /
 >   `MeshGL64::tolerance()` calls.

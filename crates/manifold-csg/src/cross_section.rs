@@ -12,7 +12,9 @@ use std::sync::Mutex;
 use crate::manifold::read_polygons;
 use crate::quality::CircularQuality;
 use crate::rect::Rect;
-use crate::types::{OpType, PanicPayload, store_panic, take_stored_panic};
+use crate::types::{
+    BatchContext, OpType, PanicPayload, batch_trampoline, store_panic, take_stored_panic,
+};
 
 /// Join type for [`CrossSection::offset`].
 ///
@@ -515,6 +517,10 @@ impl CrossSection {
     // ── Simplification & Batch ──────────────────────────────────────
 
     /// Simplify the cross-section, removing vertices closer than `epsilon`.
+    ///
+    /// When it removes anything, the positive fill rule is applied again,
+    /// so contours that the removal folded over themselves or each other
+    /// are resolved.
     #[must_use]
     pub fn simplify(&self, epsilon: f64) -> Self {
         // SAFETY: self.ptr is valid (invariant), and the call returns a new handle.
@@ -634,6 +640,36 @@ impl CrossSection {
         let ptr =
             owned(unsafe { manifold_cross_section_warp(self.ptr, Some(trampoline::<F>), ctx_ptr) });
         if let Some(payload) = take_stored_panic(&ctx.panic) {
+            // SAFETY: ptr came from the call above and is not returned.
+            unsafe { manifold_delete_cross_section(ptr) };
+            std::panic::resume_unwind(payload);
+        }
+        Self { ptr }
+    }
+
+    /// Apply a warp function to every vertex at once.
+    ///
+    /// Like [`warp`](Self::warp), but the closure runs once, with all vertex
+    /// positions, which it may overwrite in place. The result is built from
+    /// those points, with the fill rule re-applied as in `warp`. `self` is
+    /// not changed, since the slice belongs to a copy.
+    #[must_use]
+    pub fn warp_batch<F>(&self, f: F) -> Self
+    where
+        F: FnOnce(&mut [[f64; 2]]),
+    {
+        let mut ctx = BatchContext {
+            f: Some(f),
+            panic: None,
+        };
+        let ctx_ptr = &mut ctx as *mut BatchContext<F> as *mut std::ffi::c_void;
+        // SAFETY: self.ptr is valid (invariant). The trampoline and ctx are
+        // valid for the duration of this call, and upstream runs the callback
+        // at most once, before returning. The call returns a new handle.
+        let ptr = owned(unsafe {
+            manifold_cross_section_warp_batch(self.ptr, Some(batch_trampoline::<F, 2>), ctx_ptr)
+        });
+        if let Some(payload) = ctx.panic.take() {
             // SAFETY: ptr came from the call above and is not returned.
             unsafe { manifold_delete_cross_section(ptr) };
             std::panic::resume_unwind(payload);

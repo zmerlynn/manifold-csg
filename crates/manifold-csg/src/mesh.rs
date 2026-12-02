@@ -382,8 +382,9 @@ impl MeshGL {
     /// Add merge vectors that weld open-edge vertices closer than
     /// `tolerance`, returning a new mesh (the original is unchanged).
     ///
-    /// The effective tolerance is the larger of `tolerance` and a baseline
-    /// from the mesh's bounding box, so `0.0` uses the baseline. Existing
+    /// The effective tolerance is the larger of `tolerance` and a baseline,
+    /// the mesh's bounding box scale times `f32::EPSILON` (the precision a
+    /// manifold built from a `MeshGL` gets), so `0.0` uses the baseline. Existing
     /// merge vectors are kept. If the mesh is already manifold or is
     /// invalid, the copy is unchanged. This is best effort: the result is
     /// not guaranteed to be manifold.
@@ -743,8 +744,9 @@ impl MeshGL64 {
     /// Add merge vectors that weld open-edge vertices closer than
     /// `tolerance`, returning a new mesh (the original is unchanged).
     ///
-    /// The effective tolerance is the larger of `tolerance` and a baseline
-    /// from the mesh's bounding box, so `0.0` uses the baseline. Existing
+    /// The effective tolerance is the larger of `tolerance` and a baseline,
+    /// the mesh's bounding box scale times `1e-12` (the precision a manifold
+    /// built from a `MeshGL64` gets), so `0.0` uses the baseline. Existing
     /// merge vectors are kept. If the mesh is already manifold or is
     /// invalid, the copy is unchanged. This is best effort: the result is
     /// not guaranteed to be manifold.

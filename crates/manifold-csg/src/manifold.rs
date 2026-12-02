@@ -28,7 +28,9 @@ use crate::bounding_box::BoundingBox;
 use crate::cross_section::{CrossSection, FillRule};
 use crate::mesh::{MeshGL, MeshGL64};
 use crate::quality::CircularQuality;
-use crate::types::{CsgError, OpType, PanicPayload, store_panic, take_stored_panic};
+use crate::types::{
+    BatchContext, CsgError, OpType, PanicPayload, batch_trampoline, store_panic, take_stored_panic,
+};
 
 /// A safe wrapper around a manifold3d Manifold object.
 ///
@@ -84,6 +86,11 @@ impl Default for Manifold {
 }
 
 impl Manifold {
+    /// The finest relative precision a manifold can have, `1e-12`. A
+    /// manifold built from a [`MeshGL64`] gets it. See
+    /// [`precision`](Self::precision).
+    pub const MIN_RELATIVE_PRECISION: f64 = manifold_csg_sys::MANIFOLD_MIN_RELATIVE_PRECISION;
+
     /// Take ownership of a manifold handle a `manifold_*` call just returned.
     ///
     /// Nearly every operation that returns a new manifold ends here, so the
@@ -100,6 +107,10 @@ impl Manifold {
     ///
     /// This uses MeshGL64 internally for full f64 precision — no f32
     /// round-trip that would destroy sub-mm features at large coordinates.
+    /// The result's relative [`precision`](Self::precision) is
+    /// [`MIN_RELATIVE_PRECISION`](Self::MIN_RELATIVE_PRECISION). Degenerate
+    /// triangles and redundant coplanar vertices are kept: see
+    /// [`remove_degenerates`](Self::remove_degenerates).
     ///
     /// # Arguments
     ///
@@ -179,7 +190,10 @@ impl Manifold {
     /// Create a Manifold from f32 vertex data and u32 triangle indices.
     ///
     /// Uses MeshGL (f32) internally. Prefer [`from_mesh_f64`](Self::from_mesh_f64)
-    /// for precision-sensitive work.
+    /// for precision-sensitive work. The result's relative
+    /// [`precision`](Self::precision) is `f32::EPSILON`, so later booleans
+    /// treat faces within about `1.2e-7` of the bounding box scale as
+    /// coplanar.
     pub fn from_mesh_f32(
         vert_props: &[f32],
         n_props: usize,
@@ -415,7 +429,8 @@ impl Manifold {
     /// Split into two halves along a plane.
     ///
     /// The plane is `normal · point = offset`.
-    /// Returns `(positive_half, negative_half)`.
+    /// Returns `(positive_half, negative_half)`. A zero or non-finite normal,
+    /// or a non-finite offset, gives two invalid manifolds.
     #[must_use]
     pub fn split_by_plane(&self, normal: [f64; 3], offset: f64) -> (Self, Self) {
         // SAFETY: self.ptr is valid (invariant). The call returns two new
@@ -429,6 +444,10 @@ impl Manifold {
     }
 
     /// Trim to one side of a plane, keeping the positive half.
+    ///
+    /// A zero or non-finite normal, or a non-finite offset, gives an invalid
+    /// manifold. An empty manifold with a valid plane trims to an empty one
+    /// with no error.
     ///
     /// **Note:** Upstream issue [#1516](https://github.com/elalish/manifold/issues/1516):
     /// trimmed halves may not reassemble via boolean union due to coincident faces.
@@ -696,7 +715,8 @@ impl Manifold {
         Self { ptr }
     }
 
-    /// Convex hull of a set of 3D points.
+    /// Convex hull of a set of 3D points. A non-finite point gives an empty
+    /// manifold with `NonFiniteVertex` (check [`status`](Self::status)).
     #[must_use]
     pub fn hull_pts(points: &[[f64; 3]]) -> Self {
         let vec3s: Vec<ManifoldVec3> = points
@@ -714,6 +734,9 @@ impl Manifold {
     // ── Mirror ──────────────────────────────────────────────────────
 
     /// Mirror across a plane through the origin with the given normal.
+    ///
+    /// A zero or non-finite normal gives an invalid manifold (check
+    /// [`status`](Self::status)).
     #[must_use]
     pub fn mirror(&self, normal: [f64; 3]) -> Self {
         // SAFETY: self.ptr is valid (invariant), and the call returns a new handle.
@@ -752,6 +775,19 @@ impl Manifold {
         Self::from_handle(unsafe { manifold_simplify(self.ptr, tolerance) })
     }
 
+    /// Remove degenerate triangles and collapse coplanar edges that are not
+    /// important boundaries, such as a vertex in the middle of a flat face.
+    ///
+    /// The mesh constructors ([`from_meshgl`](Self::from_meshgl) and friends)
+    /// keep both, so call this after building from a mesh that may have them.
+    /// [`simplify`](Self::simplify) also removes them, but decimates within
+    /// its tolerance too and is slower.
+    #[must_use]
+    pub fn remove_degenerates(&self) -> Self {
+        // SAFETY: self.ptr is valid (invariant), and the call returns a new handle.
+        Self::from_handle(unsafe { manifold_remove_degenerates(self.ptr) })
+    }
+
     // ── Smoothing ───────────────────────────────────────────────────
 
     /// Smooth the manifold by converting sharp edges to smooth curves, using
@@ -781,9 +817,9 @@ impl Manifold {
     /// Only the part of the cross-section on the positive-X side is used.
     /// `revolve_degrees` must be finite and nonzero: a negative value
     /// revolves the other way, and values beyond 360 are clamped to a full
-    /// revolution. A zero or non-finite angle, or a cross-section with
-    /// nothing at positive X, gives an invalid manifold (check
-    /// [`status`](Self::status)).
+    /// revolution. A zero or non-finite angle gives an invalid manifold
+    /// (check [`status`](Self::status)). An empty cross-section, or one with
+    /// nothing at positive X, gives an empty manifold with no error.
     ///
     /// `quality` is a [`CircularQuality`] or a plain segment count (`0` for
     /// the default quality). The count is for a full circle, and a partial
@@ -807,6 +843,12 @@ impl Manifold {
     }
 
     /// Extrude with full control over slicing, twist, and scale.
+    ///
+    /// `scale_x` and `scale_y` scale the top relative to the bottom. A height
+    /// that is not positive and finite, negative `slices`, a non-finite twist,
+    /// or a negative or non-finite scale gives an invalid manifold (check
+    /// [`status`](Self::status)). An empty cross-section gives an empty
+    /// manifold with no error.
     #[must_use]
     pub fn extrude_with_options(
         cross_section: &CrossSection,
@@ -881,11 +923,49 @@ impl Manifold {
         unsafe { manifold_num_prop(self.ptr) }
     }
 
-    /// Precision (epsilon) of the manifold.
+    /// The manifold's epsilon: its [`precision`](Self::precision) times its
+    /// bounding box scale, or `-1.0` if it is empty. Geometry closer than
+    /// this counts as coplanar or degenerate.
     #[must_use]
     pub fn epsilon(&self) -> f64 {
         // SAFETY: self.ptr is valid (invariant).
         unsafe { manifold_epsilon(self.ptr) }
+    }
+
+    /// The manifold's relative precision, which scaled by its bounding box
+    /// gives its [`epsilon`](Self::epsilon).
+    ///
+    /// Each manifold carries its own. A manifold built from a [`MeshGL64`]
+    /// (including the default [`from_mesh_f64`](Self::from_mesh_f64) path)
+    /// or read from OBJ gets [`MIN_RELATIVE_PRECISION`](Self::MIN_RELATIVE_PRECISION),
+    /// `1e-12`. One built from a [`MeshGL`] and every built shape (`cube`,
+    /// `sphere`, `extrude`, ...) gets `f32::EPSILON`, about `1.2e-7`.
+    /// Booleans, Minkowski and multi-input hulls use the smallest precision
+    /// among their non-empty inputs (an empty boolean or Minkowski result uses
+    /// the smallest of all of them). Other operations keep their input's.
+    /// Use [`with_precision`](Self::with_precision) to change it.
+    ///
+    /// This evaluates the manifold, under an attached
+    /// [`ExecutionContext`](crate::ExecutionContext) if there is one.
+    #[must_use]
+    pub fn precision(&self) -> f64 {
+        // SAFETY: self.ptr is valid (invariant).
+        unsafe { manifold_get_precision(self.ptr) }
+    }
+
+    /// Evaluate this manifold and return it carrying relative precision
+    /// `rel_precision` for later operations. The mesh is not recomputed.
+    ///
+    /// `0.0`, negative and non-finite values give `f32::EPSILON`, even for a
+    /// manifold built from a [`MeshGL64`]. Positive values below
+    /// [`MIN_RELATIVE_PRECISION`](Self::MIN_RELATIVE_PRECISION) are raised
+    /// to it. Since a boolean uses the smallest precision of its inputs,
+    /// `a.with_precision(Manifold::MIN_RELATIVE_PRECISION)` keeps a whole
+    /// boolean of `a` and built shapes at double precision.
+    #[must_use]
+    pub fn with_precision(&self, rel_precision: f64) -> Self {
+        // SAFETY: self.ptr is valid (invariant), and the call returns a new handle.
+        Self::from_handle(unsafe { manifold_with_precision(self.ptr, rel_precision) })
     }
 
     /// Number of property vertices (may differ from `num_vert` when vertices
@@ -1148,6 +1228,41 @@ impl Manifold {
         // callback before returning. The call returns a new handle.
         let ptr = owned(unsafe { manifold_warp(self.ptr, Some(trampoline::<F>), ctx_ptr) });
         if let Some(payload) = take_stored_panic(&ctx.panic) {
+            // SAFETY: ptr came from the call above and is not returned.
+            unsafe { manifold_delete_manifold(ptr) };
+            std::panic::resume_unwind(payload);
+        }
+        Self { ptr }
+    }
+
+    /// Apply a warp function to every vertex at once.
+    ///
+    /// Like [`warp`](Self::warp), but the closure runs once, with all vertex
+    /// positions, which it may overwrite in place. Those become the vertices
+    /// of the result. `self` is not changed, since the slice belongs to a
+    /// copy. For an errored manifold the closure is not called and the
+    /// result keeps the error. A non-finite position gives an empty result
+    /// with [`NonFiniteVertex`](manifold_csg_sys::ManifoldError::NonFiniteVertex).
+    ///
+    /// This crosses the FFI boundary once instead of once per vertex, and
+    /// lets the closure see every vertex together.
+    #[must_use]
+    pub fn warp_batch<F>(&self, f: F) -> Self
+    where
+        F: FnOnce(&mut [[f64; 3]]),
+    {
+        let mut ctx = BatchContext {
+            f: Some(f),
+            panic: None,
+        };
+        let ctx_ptr = &mut ctx as *mut BatchContext<F> as *mut std::ffi::c_void;
+        // SAFETY: self.ptr is valid (invariant). The trampoline and ctx are
+        // valid for the duration of this call, and upstream runs the callback
+        // at most once, before returning. The call returns a new handle.
+        let ptr = owned(unsafe {
+            manifold_warp_batch(self.ptr, Some(batch_trampoline::<F, 3>), ctx_ptr)
+        });
+        if let Some(payload) = ctx.panic.take() {
             // SAFETY: ptr came from the call above and is not returned.
             unsafe { manifold_delete_manifold(ptr) };
             std::panic::resume_unwind(payload);
@@ -1745,25 +1860,6 @@ impl Manifold {
 pub fn reserve_ids(n: u32) -> u32 {
     // SAFETY: Pure global state operation.
     unsafe { manifold_reserve_ids(n) }
-}
-
-/// Set the relative precision that decides what counts as coplanar or
-/// degenerate, and so how much simplification can happen.
-///
-/// The default is `1e-12` (double precision), and smaller values are clamped
-/// to it. This replaces the per-manifold tolerance of manifold 3.x. It is
-/// global state shared by all manifold operations in the current process, and
-/// affects operations that start after the call.
-pub fn set_relative_precision(precision: f64) {
-    // SAFETY: upstream stores this in an atomic. No pointer invariants.
-    unsafe { manifold_set_relative_precision(precision) };
-}
-
-/// The relative precision set by [`set_relative_precision`].
-#[must_use]
-pub fn get_relative_precision() -> f64 {
-    // SAFETY: upstream reads this from an atomic. No pointer invariants.
-    unsafe { manifold_get_relative_precision() }
 }
 
 /// Version of the linked manifold library as `[major, minor, patch]`.

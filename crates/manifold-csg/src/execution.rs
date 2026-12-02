@@ -63,7 +63,8 @@ unsafe impl Send for ExecutionContext {}
 unsafe impl Sync for ExecutionContext {}
 
 impl ExecutionContext {
-    /// Create a fresh, un-cancelled context with zero progress.
+    /// Create a fresh, un-cancelled context. Its
+    /// [`progress`](Self::progress) reads `1.0` until an evaluation starts.
     #[must_use]
     pub fn new() -> Self {
         // SAFETY: takes no arguments and returns a new handle.
@@ -91,7 +92,10 @@ impl ExecutionContext {
     /// Meaningful only after this context has been attached to a manifold
     /// via [`Manifold::with_context`](crate::Manifold::with_context) and an
     /// eager op has started. For an unattached context, upstream reads
-    /// `1.0` ("nothing in flight, complete").
+    /// `1.0` ("nothing in flight, complete"). Each evaluation of booleans
+    /// through the context resets it. A call that evaluates no booleans,
+    /// such as a query on an already evaluated manifold, leaves the last
+    /// evaluation's value.
     #[must_use]
     pub fn progress(&self) -> f64 {
         // SAFETY: self.ptr is a valid handle; upstream documents thread-safe access.
