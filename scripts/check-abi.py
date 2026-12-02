@@ -86,7 +86,7 @@ class Fail(Exception):
 
 
 def sys_dir():
-    return Path(os.environ.get("MANIFOLD_CSG_SYS_DIR", ROOT / "crates/manifold-csg-sys"))
+    return Path(os.environ.get("MANIFOLD_CSG_SYS_DIR", pins.SYS))
 
 
 # ---- inputs ---------------------------------------------------------------------
@@ -208,7 +208,7 @@ def run_cbindgen(output, include_types, functions=True):
         config = config.replace('item_types = ["functions", ', "item_types = [")
     cfg = output.with_suffix(".toml")
     cfg.write_text(config)
-    cmd = ["cbindgen", "--quiet", "--config", str(cfg), "--crate", "manifold-csg-sys",
+    cmd = ["cbindgen", "--quiet", "--config", str(cfg), "--crate", pins.sys_crate()[1],
            "--output", str(output), str(sys_dir())]
     try:
         res = subprocess.run(cmd, capture_output=True, text=True)

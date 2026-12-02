@@ -16,20 +16,20 @@ the real one, silently. A strict one turns any reshaping into an error.
     python3 scripts/pins.py manifold          # MANIFOLD_VERSION, as written
     python3 scripts/pins.py manifold --tag    # X.Y.Z, or fail unless vX.Y.Z
     python3 scripts/pins.py shim              # WASM_CXX_SHIM_TAG
+    python3 scripts/pins.py sys-dir           # the sys crate, from the root
+
+The sys crate is found by its `links = "manifold"` key rather than by name,
+so workflows on main that run against next's tree keep working when the
+crates are renamed there. Exactly one package under crates/ may carry it.
 """
 
+import functools
 import re
 import sys
+import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SYS = ROOT / "crates/manifold-csg-sys"
-
-# name -> (file, exact declaration up to the opening quote)
-PINS = {
-    "manifold": (SYS / "build.rs", 'pub(crate) const MANIFOLD_VERSION: &str = "'),
-    "shim": (SYS / "build/wasm.rs", 'const WASM_CXX_SHIM_TAG: &str = "'),
-}
 
 TAG = re.compile(r"v([0-9]+\.[0-9]+\.[0-9]+)")
 
@@ -38,8 +38,58 @@ class PinError(Exception):
     """The declaration is missing, duplicated, or not the expected shape."""
 
 
+def sys_crate():
+    """(directory, package name) of the one crate with links = "manifold"."""
+    found = []
+    for manifest in sorted(ROOT.glob("crates/*/Cargo.toml")):
+        try:
+            package = tomllib.loads(manifest.read_text("utf-8")).get("package", {})
+        except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as e:
+            raise PinError(f"cannot read {manifest.relative_to(ROOT)} ({e})") from e
+        if package.get("links") == "manifold":
+            found.append((manifest.parent, package.get("name")))
+    if len(found) != 1:
+        names = ", ".join(str(d.relative_to(ROOT)) for d, _ in found) or "none"
+        raise PinError(
+            f'expected exactly one crate under crates/ with links = "manifold", '
+            f"found {len(found)} ({names})"
+        )
+    if not isinstance(found[0][1], str):
+        raise PinError(f"{found[0][0].relative_to(ROOT)}/Cargo.toml has no package name")
+    return found[0]
+
+
+# Resolved on first use, not on import, so an importer such as
+# check-upstream.py still gets a PinError it can report when the tree has no
+# single sys crate. pins.SYS and pins.PINS stay available as attributes for
+# callers written against the older module.
+@functools.cache
+def sys_dir():
+    return sys_crate()[0]
+
+
+def pins():
+    sys_path = sys_dir()
+    # name -> (file, exact declaration up to the opening quote)
+    return {
+        "manifold": (sys_path / "build.rs", 'pub(crate) const MANIFOLD_VERSION: &str = "'),
+        "shim": (sys_path / "build/wasm.rs", 'const WASM_CXX_SHIM_TAG: &str = "'),
+    }
+
+
+def __getattr__(name):
+    if name == "SYS":
+        return sys_dir()
+    if name == "PINS":
+        return pins()
+    raise AttributeError(f"module 'pins' has no attribute {name!r}")
+
+
+NAMES = ("manifold", "shim")
+
+
 def read(name):
-    path, decl = PINS[name]
+    path, decl = pins()[name]
     try:
         text = path.read_bytes().decode("utf-8")
     except (OSError, UnicodeDecodeError) as e:
@@ -72,8 +122,15 @@ def main(argv):
     args = argv[1:]
     want_tag = "--tag" in args
     names = [a for a in args if a != "--tag"]
-    if len(names) != 1 or names[0] not in PINS:
-        print(f"usage: pins.py {{{','.join(PINS)}}} [--tag]", file=sys.stderr)
+    if names == ["sys-dir"] and not want_tag:
+        try:
+            print(sys_dir().relative_to(ROOT))
+        except PinError as e:
+            print(f"pins.py: {e}", file=sys.stderr)
+            return 1
+        return 0
+    if len(names) != 1 or names[0] not in NAMES:
+        print(f"usage: pins.py {{{','.join(NAMES)}}} [--tag] | pins.py sys-dir", file=sys.stderr)
         return 2
     try:
         print(tag(names[0]) if want_tag else read(names[0]))
