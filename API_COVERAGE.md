@@ -55,10 +55,12 @@ polygon helpers) are used internally and don't need direct safe wrappers.
 | `manifold_transform` | [`Manifold::transform`](crates/manifold-csg/src/manifold.rs) |
 | `manifold_mirror` | [`Manifold::mirror`](crates/manifold-csg/src/manifold.rs) |
 | `manifold_warp` | [`Manifold::warp`](crates/manifold-csg/src/manifold.rs) |
+| `manifold_warp_batch` | [`Manifold::warp_batch`](crates/manifold-csg/src/manifold.rs) |
 | `manifold_refine` | [`Manifold::refine`](crates/manifold-csg/src/manifold.rs) |
 | `manifold_refine_to_length` | [`Manifold::refine_to_length`](crates/manifold-csg/src/manifold.rs) |
 | `manifold_refine_to_tolerance` | [`Manifold::refine_to_tolerance`](crates/manifold-csg/src/manifold.rs) |
 | `manifold_simplify` | [`Manifold::simplify`](crates/manifold-csg/src/manifold.rs) |
+| `manifold_remove_degenerates` | [`Manifold::remove_degenerates`](crates/manifold-csg/src/manifold.rs) |
 | `manifold_smooth_by_normals` | [`Manifold::smooth_by_normals`](crates/manifold-csg/src/manifold.rs) |
 | `manifold_calculate_normals` | [`Manifold::calculate_normals`](crates/manifold-csg/src/manifold.rs) |
 | `manifold_calculate_curvature` | [`Manifold::calculate_curvature`](crates/manifold-csg/src/manifold.rs) |
@@ -77,6 +79,8 @@ polygon helpers) are used internally and don't need direct safe wrappers.
 | `manifold_num_edge` | [`Manifold::num_edge`](crates/manifold-csg/src/manifold.rs) |
 | `manifold_num_prop` | [`Manifold::num_prop`](crates/manifold-csg/src/manifold.rs) |
 | `manifold_epsilon` | [`Manifold::epsilon`](crates/manifold-csg/src/manifold.rs) |
+| `manifold_get_precision` | [`Manifold::precision`](crates/manifold-csg/src/manifold.rs) |
+| `manifold_with_precision` | [`Manifold::with_precision`](crates/manifold-csg/src/manifold.rs) |
 | `manifold_num_prop_vert` | [`Manifold::num_prop_vert`](crates/manifold-csg/src/manifold.rs) |
 | `manifold_genus` | [`Manifold::genus`](crates/manifold-csg/src/manifold.rs) |
 | `manifold_bounding_box` | [`Manifold::bounding_box`](crates/manifold-csg/src/manifold.rs) |
@@ -84,6 +88,7 @@ polygon helpers) are used internally and don't need direct safe wrappers.
 | `manifold_winding_number` | [`Manifold::winding_number`](crates/manifold-csg/src/manifold.rs) |
 | `manifold_min_gap` | [`Manifold::min_gap`](crates/manifold-csg/src/manifold.rs) |
 | `manifold_status` | [`Manifold::status`](crates/manifold-csg/src/manifold.rs) |
+| `manifold_error_string` | [`CsgError` Display](crates/manifold-csg/src/types.rs) |
 | `manifold_with_context` | [`Manifold::with_context`](crates/manifold-csg/src/manifold.rs) |
 | `manifold_as_original` | [`Manifold::as_original`](crates/manifold-csg/src/manifold.rs) |
 
@@ -150,6 +155,7 @@ and frees it, so the vector accessors are internal.
 | `manifold_cross_section_offset` | [`CrossSection::offset`](crates/manifold-csg/src/cross_section.rs) |
 | `manifold_cross_section_simplify` | [`CrossSection::simplify`](crates/manifold-csg/src/cross_section.rs) |
 | `manifold_cross_section_warp` | [`CrossSection::warp`](crates/manifold-csg/src/cross_section.rs) |
+| `manifold_cross_section_warp_batch` | [`CrossSection::warp_batch`](crates/manifold-csg/src/cross_section.rs) |
 | `manifold_cross_section_area` | [`CrossSection::area`](crates/manifold-csg/src/cross_section.rs) |
 | `manifold_cross_section_num_vert` | [`CrossSection::num_vert`](crates/manifold-csg/src/cross_section.rs) |
 | `manifold_cross_section_num_contour` | [`CrossSection::num_contour`](crates/manifold-csg/src/cross_section.rs) |
@@ -237,15 +243,14 @@ and frees it, so the vector accessors are internal.
 
 Circular quality is per call since manifold 4.0: the circular constructors take
 a [`CircularQuality`](crates/manifold-csg/src/quality.rs) (or a plain segment
-count), and upstream removed the global circular setters.
+count), and upstream removed the global circular setters. Relative precision is
+per manifold too: see [`Manifold::precision`](crates/manifold-csg/src/manifold.rs).
 
 | C API function | Safe wrapper |
 |---|---|
 | `manifold_circular_quality_segments_for` | [`CircularQuality::segments_for`](crates/manifold-csg/src/quality.rs) |
 | `manifold_circular_quality_for_divisions` | [`CircularQuality::for_divisions`](crates/manifold-csg/src/quality.rs) |
 | `manifold_reserve_ids` | [`reserve_ids`](crates/manifold-csg/src/manifold.rs) |
-| `manifold_set_relative_precision` | [`set_relative_precision`](crates/manifold-csg/src/manifold.rs) |
-| `manifold_get_relative_precision` | [`get_relative_precision`](crates/manifold-csg/src/manifold.rs) |
 | `manifold_version` | [`manifold_version`](crates/manifold-csg/src/manifold.rs) |
 
 ## Box3D Operations (`BoundingBox`)
@@ -370,24 +375,24 @@ otherwise (`Not used`, `Not wrapped`).
 |---|---|---|---|
 | Manifold construction | 13 | 0 | 0 |
 | Manifold booleans | 8 | 0 | 0 |
-| Manifold transforms | 15 | 0 | 0 |
-| Manifold queries | 17 | 0 | 0 |
+| Manifold transforms | 17 | 0 | 0 |
+| Manifold queries | 20 | 0 | 0 |
 | Manifold hull/decompose/mesh | 10 | 0 | 0 |
 | Ray casting | 1 | 2 | 0 |
 | CrossSection construction & booleans | 20 | 0 | 0 |
-| CrossSection transforms & queries | 14 | 0 | 0 |
+| CrossSection transforms & queries | 15 | 0 | 0 |
 | MeshGL/MeshGL64 | 42 | 20 | 0 |
 | Triangulation | 1 | 2 | 0 |
-| Quality and globals | 6 | 0 | 0 |
+| Quality and globals | 4 | 0 | 0 |
 | Box3D (BoundingBox) | 16 | 0 | 0 |
 | Rect2D (Rect) | 16 | 0 | 0 |
 | Polygon helpers | 0 | 5 | 3 |
 | Vector containers | 0 | 10 | 4 |
 | ExecutionContext (cancel/progress + factories) | 8 | 0 | 0 |
 | Delete | 0 | 13 | 0 |
-| **Total** | **187** | **52** | **7** |
+| **Total** | **191** | **52** | **7** |
 
-187 + 52 + 7 = 246, matching the sys crate's 246 declarations.
+191 + 52 + 7 = 250, matching the sys crate's 250 declarations.
 
 "Bound, unused" means the function is declared in `manifold-csg-sys` but the
 safe crate never calls it: vector and polygon operations with no safe-API

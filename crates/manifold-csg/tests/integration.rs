@@ -2802,11 +2802,8 @@ fn wasm_smoke_memory_growth_path() {
 fn execution_context_initial_state_not_cancelled() {
     let ctx = manifold_csg::ExecutionContext::new();
     assert!(!ctx.is_cancelled());
-    // progress() on an unattached context is meaningful only after an
-    // eager op runs against a manifold the context is attached to.
-    // We don't lock in a specific initial value; upstream has shifted it
-    // (0.0 in pre-3.5.0, 1.0 in 3.5.0+ meaning "nothing in flight").
-    let _ = ctx.progress();
+    // Upstream reads "no work scheduled" as complete.
+    assert_eq!(ctx.progress(), 1.0);
 }
 
 #[test]
@@ -3108,11 +3105,233 @@ fn as_original_takes_an_id() {
 }
 
 #[test]
-fn relative_precision_clamps_to_double() {
-    // Setting below the floor clamps to the 1e-12 default, so this leaves the
-    // global where every other test expects it.
-    manifold_csg::set_relative_precision(0.0);
-    assert_eq!(manifold_csg::get_relative_precision(), 1e-12);
+fn precision_follows_the_input_data() {
+    let f32_eps = f64::from(f32::EPSILON);
+    let cube = Manifold::cube(1.0, 1.0, 1.0, false);
+    assert_eq!(cube.precision(), f32_eps);
+
+    let (verts, n_props, indices) = cube.to_mesh_f64();
+    let from64 = Manifold::from_mesh_f64(&verts, n_props, &indices).unwrap();
+    assert_eq!(from64.precision(), Manifold::MIN_RELATIVE_PRECISION);
+
+    let (verts, n_props, indices) = cube.to_mesh_f32();
+    let from32 = Manifold::from_mesh_f32(&verts, n_props, &indices).unwrap();
+    assert_eq!(from32.precision(), f32_eps);
+
+    // A boolean takes the smallest precision of its non-empty inputs, and a
+    // transform keeps its input's.
+    let sum = &from64 + &cube.translate(0.5, 0.0, 0.0);
+    assert_eq!(sum.precision(), Manifold::MIN_RELATIVE_PRECISION);
+    assert_eq!(
+        from64.translate(1.0, 2.0, 3.0).precision(),
+        Manifold::MIN_RELATIVE_PRECISION
+    );
+
+    // epsilon is precision times the bounding box scale, and -1 when empty.
+    assert!(cube.epsilon() > 0.0);
+    assert_eq!(Manifold::empty().epsilon(), -1.0);
+}
+
+#[test]
+fn with_precision_clamps_and_replaces_defaults() {
+    let f32_eps = f64::from(f32::EPSILON);
+    let cube = Manifold::cube(1.0, 1.0, 1.0, false);
+    assert_eq!(cube.with_precision(1e-9).precision(), 1e-9);
+    assert_eq!(
+        cube.with_precision(1e-20).precision(),
+        Manifold::MIN_RELATIVE_PRECISION
+    );
+    for bad in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+        let fine = cube.with_precision(Manifold::MIN_RELATIVE_PRECISION);
+        assert_eq!(fine.with_precision(bad).precision(), f32_eps, "{bad}");
+    }
+    // The original is unchanged.
+    assert_eq!(cube.precision(), f32_eps);
+}
+
+#[test]
+fn remove_degenerates_collapses_a_redundant_vertex() {
+    // A tetrahedron with an extra vertex 4 at the midpoint of edge 0-1. It
+    // splits the two faces that share that edge, so the mesh has 6
+    // triangles for the same shape. The constructor keeps them.
+    #[rustfmt::skip]
+    let verts: [f64; 15] = [
+        0.0, 0.0, 0.0,
+        1.0, 0.0, 0.0,
+        0.0, 1.0, 0.0,
+        0.0, 0.0, 1.0,
+        0.5, 0.0, 0.0, // midpoint of 0-1
+    ];
+    #[rustfmt::skip]
+    let tris: [u64; 18] = [
+        0, 2, 4,  4, 2, 1, // bottom, split at 4
+        0, 4, 3,  4, 1, 3, // front, split at 4
+        1, 2, 3,
+        0, 3, 2,
+    ];
+    let m = Manifold::from_mesh_f64(&verts, 3, &tris).unwrap();
+    assert!(m.status().is_ok());
+    assert_eq!(m.num_tri(), 6);
+    let cleaned = m.remove_degenerates();
+    assert!(cleaned.status().is_ok());
+    assert_relative_eq!(cleaned.volume(), m.volume(), epsilon = 1e-12);
+    assert_relative_eq!(cleaned.volume(), 1.0 / 6.0, epsilon = 1e-12);
+    assert_eq!(cleaned.num_tri(), 4);
+}
+
+#[test]
+fn mesh_constructor_keeps_a_zero_area_triangle() {
+    // A tetrahedron whose bottom face is split at vertex 4, the midpoint of
+    // edge 0-1, with a zero-area sliver (0, 4, 1) closing the gap against
+    // the unsplit front face.
+    #[rustfmt::skip]
+    let verts: [f64; 15] = [
+        0.0, 0.0, 0.0,
+        1.0, 0.0, 0.0,
+        0.0, 1.0, 0.0,
+        0.0, 0.0, 1.0,
+        0.5, 0.0, 0.0,
+    ];
+    #[rustfmt::skip]
+    let tris: [u64; 18] = [
+        0, 2, 4,  4, 2, 1, // bottom, split at 4
+        0, 4, 1,           // zero-area sliver
+        0, 1, 3,           // front, unsplit
+        1, 2, 3,
+        0, 3, 2,
+    ];
+    let m = Manifold::from_mesh_f64(&verts, 3, &tris).unwrap();
+    assert!(m.status().is_ok());
+    assert_eq!(m.num_tri(), 6);
+    let cleaned = m.remove_degenerates();
+    assert_eq!(cleaned.num_tri(), 4);
+    assert_relative_eq!(cleaned.volume(), 1.0 / 6.0, epsilon = 1e-12);
+}
+
+#[test]
+fn warp_batch_matches_warp() {
+    let shape = &Manifold::cube(2.0, 2.0, 2.0, true) + &Manifold::sphere(1.2, 24);
+    let volume = shape.volume();
+    let f = |x: f64, y: f64, z: f64| [x * 1.5 + 1.0, y - z * 0.25, z * 2.0];
+    let per_point = shape.warp(f);
+    let mut calls = 0;
+    let mut seen = 0;
+    let batch = shape.warp_batch(|pts| {
+        calls += 1;
+        seen = pts.len();
+        for p in pts.iter_mut() {
+            *p = f(p[0], p[1], p[2]);
+        }
+    });
+    assert_eq!(calls, 1);
+    assert_eq!(seen, shape.num_vert());
+    assert_eq!(batch.to_mesh_f64(), per_point.to_mesh_f64());
+    // The input is untouched.
+    assert_eq!(shape.volume(), volume);
+}
+
+#[test]
+fn warp_batch_on_empty_and_errored_inputs() {
+    let mut calls = 0;
+    let empty = Manifold::empty().warp_batch(|pts| {
+        calls += 1;
+        assert!(pts.is_empty());
+    });
+    assert!(empty.is_empty());
+    // Upstream runs the callback exactly once for any manifold without an
+    // error, empty included.
+    assert_eq!(calls, 1);
+
+    // A non-finite warp gives an errored manifold, and warping that again
+    // skips the closure and keeps the error.
+    let bad = Manifold::cube(1.0, 1.0, 1.0, false).warp(|_, _, _| [f64::NAN; 3]);
+    assert!(bad.status().is_err());
+    let mut called = false;
+    let out = bad.warp_batch(|_| called = true);
+    assert!(!called);
+    assert!(out.status().is_err());
+}
+
+#[test]
+fn warp_batch_non_finite_gives_empty_error() {
+    let out = Manifold::cube(1.0, 1.0, 1.0, false).warp_batch(|pts| pts[0][0] = f64::NAN);
+    assert!(out.is_empty());
+    assert!(matches!(
+        out.status(),
+        Err(manifold_csg::CsgError::ManifoldStatus(
+            manifold_csg_sys::ManifoldError::NonFiniteVertex
+        ))
+    ));
+}
+
+#[test]
+#[should_panic(expected = "boom in warp_batch")]
+fn warp_batch_resumes_a_panic() {
+    let _ = Manifold::cube(1.0, 1.0, 1.0, false).warp_batch(|_| panic!("boom in warp_batch"));
+}
+
+#[test]
+fn cross_section_warp_batch_matches_warp() {
+    let cs = &CrossSection::square(2.0, 2.0, true) - &CrossSection::circle(0.5, 16);
+    let f = |x: f64, y: f64| [x * 2.0 + 0.5, y - x * 0.1];
+    let per_point = cs.warp(f);
+    let mut calls = 0;
+    let batch = cs.warp_batch(|pts| {
+        calls += 1;
+        for p in pts.iter_mut() {
+            *p = f(p[0], p[1]);
+        }
+    });
+    assert_eq!(calls, 1);
+    assert_eq!(batch.to_polygons(), per_point.to_polygons());
+    assert_relative_eq!(batch.area(), cs.area() * 2.0, epsilon = 1e-9);
+}
+
+#[test]
+#[should_panic(expected = "boom in cs warp_batch")]
+fn cross_section_warp_batch_resumes_a_panic() {
+    let _ = CrossSection::square(1.0, 1.0, false).warp_batch(|_| panic!("boom in cs warp_batch"));
+}
+
+#[test]
+fn hull_pts_non_finite_gives_non_finite_vertex() {
+    let pts = [
+        [0.0, 0.0, 0.0],
+        [1.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0],
+        [0.0, 0.0, f64::NAN],
+    ];
+    let hull = Manifold::hull_pts(&pts);
+    assert!(hull.is_empty());
+    assert!(matches!(
+        hull.status(),
+        Err(manifold_csg::CsgError::ManifoldStatus(
+            manifold_csg_sys::ManifoldError::NonFiniteVertex
+        ))
+    ));
+}
+
+#[test]
+fn error_display_uses_upstream_text() {
+    let err = manifold_csg::CsgError::ManifoldStatus(manifold_csg_sys::ManifoldError::NotManifold);
+    assert_eq!(
+        err.to_string(),
+        "manifold3d status NotManifold: Not manifold"
+    );
+}
+
+#[test]
+fn empty_profiles_give_empty_without_error() {
+    let empty = CrossSection::empty();
+    let ex = Manifold::extrude(&empty, 1.0);
+    assert!(ex.is_empty());
+    assert!(ex.status().is_ok());
+    let rev = Manifold::revolve(&empty, 16, 360.0);
+    assert!(rev.is_empty());
+    assert!(rev.status().is_ok());
+    let trimmed = Manifold::empty().trim_by_plane([0.0, 0.0, 1.0], 0.0);
+    assert!(trimmed.is_empty());
+    assert!(trimmed.status().is_ok());
 }
 
 #[test]

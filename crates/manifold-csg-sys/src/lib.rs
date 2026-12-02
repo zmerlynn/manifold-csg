@@ -266,6 +266,13 @@ impl ManifoldError {
     }
 }
 
+// ── Constants ──────────────────────────────────────────────────────────
+
+/// The finest relative precision a manifold can have, and the one a
+/// manifold built from a `MeshGL64` or read from OBJ gets. Manifolds built
+/// from a `MeshGL` and built shapes get `f32::EPSILON` instead.
+pub const MANIFOLD_MIN_RELATIVE_PRECISION: f64 = 1e-12;
+
 // ── Function pointer types ─────────────────────────────────────────────
 
 /// SDF callback: `fn(x, y, z, ctx) -> distance`
@@ -787,6 +794,17 @@ unsafe extern "C" {
         ctx: *mut std::ffi::c_void,
     ) -> *mut ManifoldManifold;
 
+    /// Warp a manifold with one call that gets every vertex position, as
+    /// `count` interleaved x, y, z doubles it may overwrite in place. The
+    /// buffer belongs to a copy and is valid only during the call. `xyz`
+    /// may be null when `count` is 0. A non-finite write gives an empty
+    /// result with `MANIFOLD_NON_FINITE_VERTEX`.
+    pub fn manifold_warp_batch(
+        m: *const ManifoldManifold,
+        fun: Option<unsafe extern "C" fn(*mut f64, usize, *mut std::ffi::c_void)>,
+        ctx: *mut std::ffi::c_void,
+    ) -> *mut ManifoldManifold;
+
     /// Smooth a manifold by converting sharp edges to smooth curves using
     /// its vertex normals (MeshGL property channels 3-5).
     pub fn manifold_smooth_by_normals(m: *const ManifoldManifold) -> *mut ManifoldManifold;
@@ -809,6 +827,9 @@ unsafe extern "C" {
 
     /// Simplify the mesh, removing vertices until the error exceeds `tolerance`.
     pub fn manifold_simplify(m: *const ManifoldManifold, tolerance: f64) -> *mut ManifoldManifold;
+
+    /// Remove degenerate triangles, which the MeshGL constructors keep.
+    pub fn manifold_remove_degenerates(m: *const ManifoldManifold) -> *mut ManifoldManifold;
 
     // ── Shapes / Constructors ───────────────────────────────────────────
 
@@ -864,8 +885,12 @@ unsafe extern "C" {
 
     pub fn manifold_is_empty(m: *const ManifoldManifold) -> c_int;
     pub fn manifold_status(m: *const ManifoldManifold) -> ManifoldError;
-    /// Returns a copy of `m` with `ctx` attached. Only `manifold_status` and
-    /// the eager ops (`manifold_refine*`, `manifold_hull`,
+    /// A short English description of `error`, the same text every upstream
+    /// binding uses. Values outside the enum give "Unknown error". The string
+    /// is static and must not be freed.
+    pub fn manifold_error_string(error: ManifoldError) -> *const c_char;
+    /// Returns a copy of `m` with `ctx` attached. Only `manifold_status`,
+    /// `manifold_with_precision`, `manifold_get_precision` and the eager ops (`manifold_refine*`, `manifold_hull`,
     /// `manifold_minkowski_sum`, `manifold_minkowski_difference`) observe it.
     /// Other ops ignore it and return results with no attached context.
     /// Copies keep the attachment.
@@ -873,12 +898,24 @@ unsafe extern "C" {
         m: *const ManifoldManifold,
         ctx: *const ManifoldExecutionContext,
     ) -> *mut ManifoldManifold;
+    /// Evaluate `m` and return it with relative precision `rel_precision`
+    /// for later operations. 0, negative and non-finite values give
+    /// `f32::EPSILON`. Positive values below
+    /// [`MANIFOLD_MIN_RELATIVE_PRECISION`] are raised to it.
+    pub fn manifold_with_precision(
+        m: *const ManifoldManifold,
+        rel_precision: f64,
+    ) -> *mut ManifoldManifold;
+    /// The relative precision of `m`.
+    pub fn manifold_get_precision(m: *const ManifoldManifold) -> f64;
     pub fn manifold_num_vert(m: *const ManifoldManifold) -> usize;
     pub fn manifold_num_edge(m: *const ManifoldManifold) -> usize;
     pub fn manifold_num_tri(m: *const ManifoldManifold) -> usize;
     pub fn manifold_num_prop(m: *const ManifoldManifold) -> usize;
     pub fn manifold_volume(m: *const ManifoldManifold) -> f64;
     pub fn manifold_surface_area(m: *const ManifoldManifold) -> f64;
+    /// The relative precision of `m` times its bounding box scale, or -1 if
+    /// `m` is empty.
     pub fn manifold_epsilon(m: *const ManifoldManifold) -> f64;
     pub fn manifold_num_prop_vert(m: *const ManifoldManifold) -> usize;
     pub fn manifold_genus(m: *const ManifoldManifold) -> c_int;
@@ -1230,6 +1267,17 @@ unsafe extern "C" {
         ctx: *mut std::ffi::c_void,
     ) -> *mut ManifoldCrossSection;
 
+    /// Warp a cross-section with one call that gets every vertex position,
+    /// as `count` interleaved x, y doubles it may overwrite in place. The
+    /// fill rule is re-applied as in `manifold_cross_section_warp`. The
+    /// buffer belongs to a copy and is valid only during the call. `xy` may
+    /// be null when `count` is 0.
+    pub fn manifold_cross_section_warp_batch(
+        cs: *const ManifoldCrossSection,
+        fun: Option<unsafe extern "C" fn(*mut f64, usize, *mut std::ffi::c_void)>,
+        ctx: *mut std::ffi::c_void,
+    ) -> *mut ManifoldCrossSection;
+
     /// Simplify the contours of a cross-section to within `tolerance`.
     pub fn manifold_cross_section_simplify(
         cs: *const ManifoldCrossSection,
@@ -1318,15 +1366,6 @@ unsafe extern "C" {
     /// Triangle vertex indices, 3 consecutive values per triangle. The buffer
     /// is borrowed from `m` and is only valid for the lifetime of `m`.
     pub fn manifold_triangulation_tri_verts(m: *const ManifoldTriangulation) -> *const c_int;
-
-    // ── Static quality globals ──────────────────────────────────────────
-
-    /// Set the global relative precision used to decide when geometry is
-    /// coplanar or collinear. Replaces the per-manifold tolerance upstream
-    /// removed.
-    pub fn manifold_set_relative_precision(precision: f64);
-    /// The global relative precision.
-    pub fn manifold_get_relative_precision() -> f64;
 
     // ── Circular quality ────────────────────────────────────────────────
 

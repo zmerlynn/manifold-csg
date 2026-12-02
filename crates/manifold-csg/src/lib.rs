@@ -43,7 +43,7 @@ pub use bounding_box::BoundingBox;
 pub use cross_section::{CrossSection, FillRule, JoinType, Rect2};
 pub use execution::ExecutionContext;
 pub use manifold::Manifold;
-pub use manifold::{get_relative_precision, manifold_version, reserve_ids, set_relative_precision};
+pub use manifold::{manifold_version, reserve_ids};
 pub use mesh::{MeshGL, MeshGL64, MeshGL64Options, MeshGLOptions};
 pub use quality::CircularQuality;
 pub use ray::RayHit;
