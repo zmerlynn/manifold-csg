@@ -56,7 +56,13 @@ to its safe wrapper (or noting where one doesn't exist yet).
 
 - **f64 by default.** Mesh I/O uses `MeshGL64` so you don't lose precision
   through f32 round-trips. f32 paths (`from_mesh_f32`, `to_mesh_f32`, `MeshGL`)
-  are available when you need them.
+  are available when you need them. Built shapes (`cube`, `sphere`,
+  `extrude`, ...) and `MeshGL` input start at a relative precision of
+  `f32::EPSILON`, though. Their epsilon is that times the largest absolute
+  coordinate, and it decides what later booleans treat as coplanar or
+  degenerate.
+  Call `.with_precision(Manifold::MIN_RELATIVE_PRECISION)` on an input for
+  double precision.
 - **`Send` + `Sync`.** All types can be moved across threads and shared for
   concurrent reads.
 - **Automatic memory management.** All C handles are freed via `Drop`. No manual
@@ -116,7 +122,7 @@ manifold install (`libmanifoldc` + `libmanifold`, e.g. `${pkgs.manifold}/lib`).
 This skips the clone *and* the C++ compile entirely. Set
 `MANIFOLD_CSG_LIB_KIND=static` if the install is static (default is `dylib`).
 The pre-built manifold must match the pinned upstream version and be built with
-the C bindings + cross-section. For the default `dylib` kind, the directory must
+the C bindings. For the default `dylib` kind, the directory must
 also be on the runtime library search path (rpath / `LD_LIBRARY_PATH`); under
 Nix, `buildInputs = [ manifold ]` arranges this for you.
 
@@ -130,8 +136,11 @@ buildRustPackage {
 }
 ```
 
-nixpkgs' `manifold` tracks the upstream tag, and this crate pins the same
-version, so the two line up without extra work. If you pin an older nixpkgs,
+nixpkgs' `manifold` tracks the upstream tag, and a release of this crate pins
+the same version, so the two line up without extra work. On the `next` branch,
+which pins an upstream master commit, no nixpkgs `manifold` matches and the
+repo's `flake.nix` does not evaluate, so build manifold at the pinned commit
+yourself. If you pin an older nixpkgs,
 check that its `manifold` still matches: `build.rs` validates that the
 libraries are present but cannot check their version.
 

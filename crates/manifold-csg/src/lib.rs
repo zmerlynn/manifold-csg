@@ -12,7 +12,10 @@
 //!
 //! # Key features
 //!
-//! - **f64 precision**: Uses MeshGL64 to avoid f32 precision loss
+//! - **f64 precision**: Uses MeshGL64 to avoid f32 precision loss. Built
+//!   shapes and `MeshGL` input start at float relative precision, so call
+//!   [`Manifold::with_precision`] with [`Manifold::MIN_RELATIVE_PRECISION`]
+//!   on an input where booleans need double precision.
 //! - **`Send` + `Sync` safe**: All types can be moved across threads and shared for concurrent reads
 //! - **Memory safe**: All C handles are freed automatically via `Drop`
 //! - **Browser-capable**: Builds for `wasm32-unknown-emscripten` and
