@@ -87,28 +87,6 @@ impl FillRule {
     }
 }
 
-/// 2D axis-aligned bounding rectangle (legacy convenience type).
-///
-/// Consider using [`Rect`] instead for richer spatial queries.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Rect2 {
-    pub min_x: f64,
-    pub min_y: f64,
-    pub max_x: f64,
-    pub max_y: f64,
-}
-
-impl Default for Rect2 {
-    fn default() -> Self {
-        Self {
-            min_x: 0.0,
-            min_y: 0.0,
-            max_x: 0.0,
-            max_y: 0.0,
-        }
-    }
-}
-
 /// A safe wrapper around a manifold3d CrossSection object.
 ///
 /// Represents a 2D region suitable for Boolean operations, offsetting,
@@ -441,7 +419,8 @@ impl CrossSection {
 
     // ── Decomposition ──────────────────────────────────────────────
 
-    /// Decompose into connected components.
+    /// Decompose into topologically disconnected pieces, each one outline
+    /// contour with zero or more holes.
     #[must_use]
     pub fn decompose(&self) -> Vec<Self> {
         // SAFETY: self.ptr is valid (invariant), and the call returns a new handle.
@@ -497,34 +476,24 @@ impl CrossSection {
         Rect::from_ptr(rect_ptr)
     }
 
-    /// Axis-aligned bounding rectangle as raw min/max values.
-    ///
-    /// Convenience method returning a simple struct. For spatial queries,
-    /// use [`bounds`](Self::bounds) which returns a [`Rect`] with richer methods.
-    #[must_use]
-    pub fn bounds_rect2(&self) -> Rect2 {
-        let r = self.bounds();
-        let lo = r.min();
-        let hi = r.max();
-        Rect2 {
-            min_x: lo[0],
-            min_y: lo[1],
-            max_x: hi[0],
-            max_y: hi[1],
-        }
-    }
-
     // ── Simplification & Batch ──────────────────────────────────────
 
-    /// Simplify the cross-section, removing vertices closer than `epsilon`.
+    /// Simplify the cross-section, removing vertices that deviate from
+    /// their contour by less than `tolerance`.
+    ///
+    /// Upstream raises every `tolerance` to a floor that scales with the
+    /// largest absolute coordinate, so `0.0` does not mean "remove
+    /// nothing". 3.x used the value as given and defaulted to `1e-6`.
+    /// Passing `1e-6` matches that only where the floor is smaller, which
+    /// holds below coordinates of about `5e5`.
     ///
     /// When it removes anything, the positive fill rule is applied again,
     /// so contours that the removal folded over themselves or each other
     /// are resolved.
     #[must_use]
-    pub fn simplify(&self, epsilon: f64) -> Self {
+    pub fn simplify(&self, tolerance: f64) -> Self {
         // SAFETY: self.ptr is valid (invariant), and the call returns a new handle.
-        let ptr = owned(unsafe { manifold_cross_section_simplify(self.ptr, epsilon) });
+        let ptr = owned(unsafe { manifold_cross_section_simplify(self.ptr, tolerance) });
         Self { ptr }
     }
 

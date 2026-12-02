@@ -40,7 +40,7 @@ pub mod triangulation;
 pub mod types;
 
 pub use bounding_box::BoundingBox;
-pub use cross_section::{CrossSection, FillRule, JoinType, Rect2};
+pub use cross_section::{CrossSection, FillRule, JoinType};
 pub use execution::ExecutionContext;
 pub use manifold::Manifold;
 pub use manifold::{manifold_version, reserve_ids};

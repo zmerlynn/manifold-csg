@@ -92,6 +92,11 @@ Code that changed the globals passes the quality to each call instead:
 reads any global state, so a quality setting from elsewhere in the process
 cannot change your geometry.
 
+**Behavioral:** a sphere's segment count rounds up to a multiple of 4. A count
+set with `set_circular_segments` used to round down for spheres, so
+`set_circular_segments(10)` gave 8 segments, while `Manifold::sphere(r, 10)`
+gives 12. Pass the lower multiple of 4 to keep the old sphere.
+
 ## Behavioral: partial `revolve` counts per full circle
 
 A segment count passed to `revolve` used to be the number of divisions across
@@ -170,8 +175,8 @@ Upstream removed the mesh-plus-sharpened-edges `Smooth` constructors and
 
 - `smooth_by_normals()` for smoothing driven by vertex normals
   (compute them with `calculate_normals` first if the mesh has none).
-- Halfedge tangents supplied directly, through
-  `MeshGL64::new_with_tangents` / `new_with_options`, then `refine`.
+- Halfedge tangents supplied directly, through `MeshGL64::new_with_options`
+  with `MeshGL64Options::new().halfedge_tangents(..)`, then `refine`.
 
 ## Per-manifold tolerance is gone
 
@@ -248,6 +253,16 @@ A non-finite point in `hull_pts` now gives `NonFiniteVertex`.
 
 - `CrossSection::simplify` re-applies the fill rule when it removes vertices,
   so a coarse simplify no longer leaves self-overlapping contours.
+- `CrossSection::simplify` raises every tolerance to a floor that scales with
+  the largest absolute coordinate, so `simplify(0.0)` no longer removes
+  nothing, and large geometry loses more near-collinear vertices. `1e-6`, the
+  3.x default, gives the 3.x result only where the floor is smaller
+  (coordinates below about `5e5`).
+- `CrossSection` uses manifold's own 2D engine instead of Clipper2. Areas
+  match, but vertex order and count can differ.
+- `Manifold::decompose` keeps an enclosed void with the shell around it, so a
+  hollow solid is one piece. It used to return the void as a separate,
+  inside-out manifold.
 - `to_obj` writes coordinates in scientific notation with 16 digits after the
   decimal point.
 - An `ExecutionContext` reused for a call that evaluates no booleans keeps the
@@ -283,6 +298,27 @@ in that case. Input face IDs still carry through to the output.
   `EvenOdd`, `NonZero` and `Positive` work as before.
 - `CrossSection::compose` is gone. Use `CrossSection::batch_union`, which
   gives the same result for disjoint pieces.
+- `Rect2` and `CrossSection::bounds_rect2` are gone. Use `bounds()`, which
+  returns a `Rect`:
+
+  ```diff
+  -let r = cs.bounds_rect2();
+  -let (w, h) = (r.max_x - r.min_x, r.max_y - r.min_y);
+  +let [w, h] = cs.bounds().dimensions();
+  ```
+- `simplify`'s parameter is named `tolerance`, as in the C API. Only the name
+  changed, but see the 0 case above.
+
+## `new_with_tangents` is gone
+
+`MeshGL::new_with_tangents` and `MeshGL64::new_with_tangents` duplicated
+`new_with_options`:
+
+```diff
+-let mesh = MeshGL64::new_with_tangents(&verts, n_props, &tris, &tangents)?;
++let options = MeshGL64Options::new().halfedge_tangents(&tangents);
++let mesh = MeshGL64::new_with_options(&verts, n_props, &tris, options)?;
+```
 
 ## `RayHit`
 
@@ -341,6 +377,16 @@ If you use `manifold-csg-sys` directly, every function changed shape:
 - `ManifoldIVec3`, `ManifoldVec4` and `ManifoldProperties` are gone.
 - `manifold_meshgl_merge` / `manifold_meshgl64_merge` take a `tolerance`, and
   `manifold_meshgl_tolerance` / `manifold_meshgl64_tolerance` are gone.
+- `manifold_manifold_vec_get`, `manifold_cross_section_vec_get` and
+  `manifold_polygons_get_simple` return a new object to free with its
+  `manifold_delete_*`, not one borrowed from the container.
+  `manifold_split` and `manifold_split_by_plane` return a
+  `ManifoldManifoldPair` by value, and both of its handles need
+  `manifold_delete_manifold`. `manifold_ray_hit_vec_get` returns a
+  `ManifoldRayHit` by value, with nothing to free.
+- `manifold_meshgl_options_init()` / `manifold_meshgl64_options_init()` give
+  an options struct with every field empty and `struct_size` set. Start from
+  them rather than a zeroed struct, which makes upstream abort.
 
 ## AI prompt
 
@@ -380,8 +426,18 @@ If you would rather hand this to an assistant, the following is enough context:
 > - `Manifold::smooth_f32`, `smooth_f64`, `smooth_f64_with_context` and
 >   `smooth_out` are gone. Use `smooth_by_normals` (after
 >   `calculate_normals` if needed), or pass halfedge tangents through
->   `MeshGL64::new_with_tangents` and `refine`. Ask me if the intent is
->   unclear.
+>   `MeshGL64::new_with_options` with
+>   `MeshGL64Options::new().halfedge_tangents(..)`, then `refine`. Ask me if
+>   the intent is unclear.
+> - Replace `MeshGL::new_with_tangents(v, n, t, tan)` with
+>   `MeshGL::new_with_options(v, n, t, MeshGLOptions::new().halfedge_tangents(tan))`,
+>   and `MeshGL64::new_with_tangents(..)` likewise with `MeshGL64Options`.
+> - Replace `cs.bounds_rect2()` with `cs.bounds()`, which returns a `Rect`
+>   (`min()`, `max()`, `dimensions()`), and drop uses of `Rect2`.
+> - `CrossSection::simplify` now raises every tolerance to a floor scaled
+>   to the coordinates, so `simplify(0.0)` is no longer a no-op. Where code
+>   passed 0, ask me whether to pass `1e-6`, the old default. It matches 3.x
+>   only below coordinates of about `5e5`.
 > - `Manifold::set_tolerance(t)` is gone. If the code wanted later booleans
 >   to merge within `t`, call `.with_precision(t / scale)` on each input,
 >   where `scale` is its largest absolute bounding box coordinate. If it
@@ -415,6 +471,9 @@ If you would rather hand this to an assistant, the following is enough context:
 > `.as_original(-1)` on each input that should get its own run. Check
 > tests that pin vertex counts after `Manifold::simplify` (upstream's
 > decimation changed), calls to `Manifold::revolve` with a zero or negative
-> angle (zero is now an error, negative revolves the other way), and code
+> angle (zero is now an error, negative revolves the other way), code
 > that reads `face_id()` from a mesh whose input had no face IDs (it is now
-> empty).
+> empty), code that expects `decompose` to split off internal voids (they
+> now stay with their shell), and spheres whose segment count came from
+> `set_circular_segments` (spheres now round it up to a multiple of 4, not
+> down).

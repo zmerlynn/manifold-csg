@@ -59,6 +59,29 @@ Tracks upstream manifold master on its way to 4.0. Not published yet. See the
 - **Behavioral:** `CrossSection::simplify` re-applies the fill rule when it
   removes vertices, so a coarse simplify no longer leaves self-overlapping
   contours.
+- **Behavioral:** `CrossSection::simplify` raises every tolerance to a
+  floor that scales with the largest absolute coordinate, so
+  `simplify(0.0)` no longer removes nothing, and large geometry loses
+  more near-collinear vertices. `1e-6`, the 3.x default, gives the 3.x
+  result only where the floor is smaller (coordinates below about
+  `5e5`). The parameter is renamed `tolerance`, matching the C API.
+- **Behavioral:** `Manifold::decompose` keeps an enclosed void with the
+  shell around it, so a hollow solid is one piece. 3.x returned the void
+  as a separate, inside-out manifold.
+- **Behavioral:** `CrossSection` uses manifold's own 2D engine instead of
+  Clipper2. Areas match, but vertex order and count can differ.
+- **Behavioral:** a sphere's segment count rounds up to a multiple of 4.
+  A count set with 0.4's `set_circular_segments` rounded down for
+  spheres, so moving it to a per-call count can add segments: 10 gave 8
+  and now gives 12.
+- Gone, as 3.x leftovers: `Rect2` and `CrossSection::bounds_rect2` (use
+  `bounds`, which returns a `Rect`), and `MeshGL::new_with_tangents` /
+  `MeshGL64::new_with_tangents` (use `new_with_options` with
+  `MeshGLOptions::new().halfedge_tangents(..)`, or `MeshGL64Options` for
+  `MeshGL64`).
+- Raw sys: `manifold_meshgl_options_init` and
+  `manifold_meshgl64_options_init`, `const fn` versions of the
+  `static inline` helpers in `types.h`, which have no symbol to link.
 - **Behavioral:** `to_obj` writes coordinates in scientific notation with
   16 digits after the decimal point, and an empty manifold's header says
   `epsilon = -1`.
