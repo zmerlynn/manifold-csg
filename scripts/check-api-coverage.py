@@ -39,7 +39,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import pins  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
-SYS = ROOT / "crates/manifold-csg-sys/src/lib.rs"
+SYS = pins.SYS / "src/lib.rs"
 DOC = ROOT / "API_COVERAGE.md"
 
 HEADER_URL = (

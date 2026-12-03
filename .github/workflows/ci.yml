@@ -67,14 +67,16 @@ jobs:
       # branch's checker in strict mode against next's tree too, so a change
       # to the checker cannot break next's check unseen. next keeps its own
       # declarations and its own exceptions.json, which differs from main's
-      # because next's header differs; only the checker code is overlaid.
+      # because next's header differs; only the checker code is overlaid,
+      # with pins.py, which finds the sys crate by its links key whatever
+      # next names it.
       - name: ABI check against next (strict mode)
         if: (github.base_ref || github.ref_name) == 'main'
         run: |
           git fetch -q --depth=1 origin next:refs/remotes/origin/next
           git worktree add -q --detach "$RUNNER_TEMP/next" origin/next
           mkdir -p "$RUNNER_TEMP/next/scripts/abi"
-          cp scripts/check-abi.py "$RUNNER_TEMP/next/scripts/"
+          cp scripts/check-abi.py scripts/pins.py "$RUNNER_TEMP/next/scripts/"
           cp scripts/abi/cbindgen.toml scripts/abi/selftest.py "$RUNNER_TEMP/next/scripts/abi/"
           cd "$RUNNER_TEMP/next"
           python3 scripts/check-abi.py

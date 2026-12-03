@@ -77,9 +77,10 @@ jobs:
           # Swap the quoted value on the one line pins.py just accepted.
           python3 - "$pinned" "$head" <<'EOF'
           import sys
-          from pathlib import Path
+          sys.path.insert(0, "scripts")
+          import pins
           old, new = sys.argv[1], sys.argv[2]
-          path = Path("crates/manifold-csg-sys/build.rs")
+          path = pins.PINS["manifold"][0]
           line = f'pub(crate) const MANIFOLD_VERSION: &str = "{old}";'
           text = path.read_text()
           assert text.count(line) == 1, line
@@ -94,7 +95,12 @@ jobs:
       # every failing step, not only the first.
       - name: Build the sys crate
         if: steps.next.outputs.exists == 'true'
-        run: cargo build -p manifold-csg-sys
+        # By manifest path, not package name, so the crate rename on next
+        # needs no change here. This uses next's own pins.py, and pins.SYS
+        # exists in every version of it.
+        run: |
+          sys_dir=$(python3 -c 'import sys; sys.path.insert(0, "scripts"); import pins; print(pins.SYS)')
+          cargo build --manifest-path "$sys_dir/Cargo.toml"
 
       - name: C API coverage at master
         if: ${{ !cancelled() && steps.next.outputs.exists == 'true' }}
