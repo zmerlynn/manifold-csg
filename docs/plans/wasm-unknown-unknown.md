@@ -19,10 +19,11 @@ independently-maintained library providing exactly the C/C++ runtime
 subset that manifold3d (and similar C++-via-Rust crates) need. See the
 shim's [`docs/context.md`](https://github.com/zmerlynn/wasm-cxx-shim/blob/main/docs/context.md) for the design background.
 
-Since v0.5.0 the shim ships a `wasm_cxx_shim_add_manifold()` CMake helper
-that owns the high-change-rate parts of the integration cocktail
-(FetchContent of manifold + Clipper2 with tested-pin defaults, the three
-carry-patches, and manifold/Clipper2 CMake options). We invoke it from a
+The shim ships a `wasm_cxx_shim_add_manifold()` CMake helper that owns the
+high-change-rate parts of the integration cocktail: FetchContent of manifold
+at the pin we pass, and manifold's CMake options, including upstream's
+`MANIFOLD_NO_IOSTREAM`. On 3.x pins manifold also brings in Clipper2 itself.
+Since shim v0.5.0 the helper applies no carry-patches. We invoke it from a
 small wrapper at `crates/manifold-csg-sys/wasm32-uu/CMakeLists.txt` which
 adds the consumer-side specifics (the `-isystem` chain).
 
@@ -42,8 +43,8 @@ ship. CI lane.
 - Exception runtime. Compiled with `-fno-exceptions`; implicit STL throws
   (`bad_alloc`, etc.) abort. Same as the freestanding pattern in the
   shim's `libcxx/__cxa_throw` stub.
-- File I/O / OBJ I/O. The carry-patch wraps manifold's iostream-using
-  paths under `MANIFOLD_NO_IOSTREAM`. Consumers can pass meshes via the
+- File I/O / OBJ I/O. Upstream's `MANIFOLD_NO_IOSTREAM` option compiles out
+  manifold's iostream-using paths. Consumers can pass meshes via the
   binary `MeshGL64` API but not via OBJ files on this target.
 - General `wasm-bindgen` interop glue. Out of scope for the kernel crate.
 - Updates to `wasm-cxx-shim` itself (its symbol surface). When a downstream
@@ -62,21 +63,21 @@ Steps:
 2. Clone `wasm-cxx-shim` (pinned to `v0.8.0`) into `OUT_DIR` and build its
    three components (libc, libm, libcxx) via cmake using the shim's own
    wasm32 toolchain file.
-3. cmake-configure + build manifold + Clipper2 via our wrapper at
+3. cmake-configure + build manifold (plus Clipper2 on 3.x pins) via our wrapper at
    `crates/manifold-csg-sys/wasm32-uu/CMakeLists.txt`. The wrapper sets
    the `-isystem` chain (libc++ headers + our `__config_site` override +
    `<mutex>` stub + `-nostdlibinc`) and calls
-   `wasm_cxx_shim_add_manifold()`, which owns the FetchContent pins,
-   the three carry-patches (`MANIFOLD_NO_IOSTREAM`,
-   `MANIFOLD_NO_FILESYSTEM`, `CLIPPER2_NO_IOSTREAM`),
-   manifold/Clipper2 CMake options (`MANIFOLD_TEST=OFF`, `MANIFOLD_PAR=OFF`,
-   `MANIFOLD_PYBIND=OFF`, etc.), and the base compile flags.
+   `wasm_cxx_shim_add_manifold()`, which owns the FetchContent of
+   manifold, its CMake options (`MANIFOLD_NO_IOSTREAM=ON`, which also sets
+   `MANIFOLD_NO_FILESYSTEM` and, on 3.x, `CLIPPER2_NO_IOSTREAM`, plus
+   `MANIFOLD_TEST=OFF`, `MANIFOLD_PAR=OFF`, `MANIFOLD_PYBIND=OFF`, etc.),
+   and the base compile flags.
 4. Compile `wasm32-uu/libcxx-extras.cpp` to a `.o`, archive it as
    `libcxx_extras.a` via `llvm-ar` (so cargo can emit it as a normal
    `rustc-link-lib=static` and control link order).
 5. Emit `cargo:rustc-link-search` + `cargo:rustc-link-lib` directives in
    the validated order: `cxx_extras` → `manifoldc` → `manifold` →
-   `Clipper2` → `wasm-cxx-shim-libcxx` → `wasm-cxx-shim-libc` →
+   `Clipper2` (3.x pins only) → `wasm-cxx-shim-libcxx` → `wasm-cxx-shim-libc` →
    `wasm-cxx-shim-libm`. Library paths are discovered via
    `find_lib_recursive` walking the manifold build tree (FetchContent
    nests artifacts under `_deps/<name>-build/`).
@@ -150,15 +151,14 @@ Vendored from the wasm-cxx-shim reference implementation
   `-isystem` chain (header order: our `__config_site` override + `<mutex>`
   stub, then LLVM's libc++ headers, then the shim's libm/libc headers,
   with `-nostdlibinc` as belt-and-suspenders defense), then calls the
-  helper which absorbs FetchContent + carry-patches + manifold/Clipper2
-  CMake options + base compile flags.
+  helper which absorbs FetchContent + manifold's CMake options + base
+  compile flags.
 
 The carry-patches we used to ship under `patches/` (`0001-manifold-ifdef-iostream.patch`,
-`0002-clipper2-strip-iostream.patch`) are now provided by the shim helper
-along with a third patch (`MANIFOLD_NO_FILESYSTEM`). The shim's tested-pin
-default is manifold v3.4.1; if we ever need a different SHA on this lane
-we can override via `wasm_cxx_shim_add_manifold(MANIFOLD_GIT_TAG ...)` in
-the wrapper.
+`0002-clipper2-strip-iostream.patch`) moved into the shim helper for a while
+and are gone since shim v0.5.0: upstream's `MANIFOLD_NO_IOSTREAM` option does
+the same job. `build.rs` passes our own pin to the helper as
+`MANIFOLD_GIT_TAG`, so this lane builds the same manifold as the host.
 
 ### Cargo.toml
 
@@ -168,7 +168,7 @@ facades). Required to build for this target — `build.rs` panics with an
 instructive error if the target is `wasm32-unknown-unknown` and the
 feature is off. Also emits a `cargo:warning=` on every wasm32-uu build
 even with the feature on, as a build-time reminder of the constraints
-(carry-patches, no exception runtime, OBJ I/O disabled). Future
+(stubbed libc++, no exception runtime, OBJ I/O disabled). Future
 graduation to "stable" support is a matter of dropping the warning and
 keeping the feature as a no-op for compatibility.
 
@@ -220,8 +220,8 @@ mention:
   target compatible with `wasm-bindgen`).
 - Build dependency: `wasm-cxx-shim` v0.8.0 (cloned via build.rs into
   `OUT_DIR`; no Cargo dependency). The integration uses the shim's
-  `wasm_cxx_shim_add_manifold()` CMake helper, so manifold/Clipper2
-  pins, patches, and CMake options live upstream now.
+  `wasm_cxx_shim_add_manifold()` CMake helper, so manifold's fetch and
+  CMake options live in the shim now.
 - New required tooling for this target: a wasm-capable LLVM 20+ install
   (`brew install llvm` on macOS, `apt install clang-20 lld-20 libc++-20-dev`
   on Debian). docs.rs continues to build only for the host target via

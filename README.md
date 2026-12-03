@@ -252,7 +252,7 @@ Notes:
 |---------|---------|-------------|
 | `parallel` | yes | Enables TBB-based parallelism for boolean operations |
 | `nalgebra` | no | Adds convenience methods that accept `nalgebra::Matrix3`, `Vector3`, `Point3` |
-| `unstable-wasm-uu` | no | **Required** when targeting `wasm32-unknown-unknown`. Acknowledges that target's provisional status (carry-patches, no exceptions, no OBJ I/O). Has no effect on other targets. |
+| `unstable-wasm-uu` | no | **Required** when targeting `wasm32-unknown-unknown`. Acknowledges that target's provisional status (stubbed libc++, no exceptions, no OBJ I/O). Has no effect on other targets. |
 
 ## Documentation
 

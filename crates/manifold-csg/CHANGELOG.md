@@ -20,8 +20,9 @@ which pins manifold3d v3.5.5 (v3.5.4 was never released on its own here).
     the merge vectors have equal length).
   - `smooth_by_normals` with a negative `normal_idx` returns an invalid
     manifold. Channels past `num_prop` count as missing normals.
-  - `from_sdf` with non-finite or inverted `bounds`, or a non-positive
-    `edge_length`, returns an empty manifold with `InvalidConstruction`.
+  - `from_sdf` with non-finite `bounds` or a non-positive `edge_length`
+    returns an empty manifold with `InvalidConstruction`. Inverted
+    `bounds` are not an error: the C API puts the corners in order.
     A grid too large to index returns `ResultTooLarge`.
   - `extrude` with a non-finite height, twist or scale returns an invalid
     manifold.

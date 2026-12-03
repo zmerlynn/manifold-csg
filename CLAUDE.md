@@ -12,7 +12,7 @@ Safe Rust bindings to the [manifold3d](https://github.com/elalish/manifold) geom
 
 ## Build
 
-The sys crate clones manifold3d (currently pinned to v3.5.5) via git and builds with cmake. Requires:
+The sys crate clones manifold3d at `MANIFOLD_VERSION` in `build.rs` (v3.5.5 on `main`, an upstream master commit on `next`) via git and builds with cmake. Requires:
 - git, cmake, a C++ compiler
 - First build is slow (clones + compiles manifold3d); subsequent builds are cached
 - `cmake --build` gets `--parallel <N>` (`cmake_parallel_args()` in `build.rs`), with N from `CMAKE_BUILD_PARALLEL_LEVEL` if set, else cargo's `NUM_JOBS`, so the C++ build follows cargo's `-j` / `CARGO_BUILD_JOBS`. Never pass a bare `--parallel`: CMake turns it into `make -j` with no limit, which ignores cargo's jobserver and compiles every ready source at once (several GB of compilers).
@@ -43,7 +43,7 @@ A repo-root `flake.nix` exposes a devShell that links a `manifold` built outside
 
 ## Key design decisions
 
-- **f64 by default**: Uses MeshGL64 for mesh I/O to avoid f32 precision loss
+- **f64 by default**: Uses MeshGL64 for mesh I/O to avoid f32 precision loss. From manifold 4.0 (`next`), built shapes and `MeshGL` input start at float relative precision. `Manifold::with_precision` changes it, and `MIN_RELATIVE_PRECISION` is the finest setting
 - **`Send` + `Sync`**: Manifold can move across threads and be shared for concurrent reads. `Sync` safety relies on upstream's mutex synchronization of lazy evaluation
 - **`nalgebra` optional feature**: Core API uses `[f64; N]` arrays; nalgebra convenience methods behind feature flag
 - **Operator overloads**: `+` (union), `-` (difference), `^` (intersection) on `&Manifold` and `&CrossSection`
