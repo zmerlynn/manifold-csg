@@ -48,11 +48,23 @@ today). 3.5.x patch releases come from `v*-release` branches.
 - The rename, the env var renames and Apache-2.0 land on `next` before that,
   so users take one break, at 0.5.0, not a second one at the move.
 - The move then happens without a deadline. Upstream's new infra is proven
-  with dry runs before it publishes anything. There is one hard cutover: after
-  it, fixes land upstream only and this repo stops publishing. Upstream's first
-  Rust release is the next one after the cutover.
-- 3.5.x patches continue from a `3.5` branch here if one is needed, until the
-  archive.
+  with dry runs before it publishes anything.
+- The cutover is the first upstream release tag that contains
+  `bindings/rust/`. v4.0.0 predates the import, so it cannot be one. Until
+  that tag, 4.x fixes land here first and publish from here. Each one also
+  lands on the fork branch before the upstream merge, and as a paired PR on
+  upstream master after it, so the cutover tag carries every fix released
+  here. At that tag upstream publishes all four crates,
+  bumping the safe ones too, so both release units run the upstream path once.
+  After it, 4.x fixes land upstream only and this repo publishes no 4.x.
+- The cutover covers 4.x only. 3.5.x patches publish from a protected `3.5`
+  branch here until the archive. Before that branch is cut, the publish guard
+  and the publish skill learn per-branch rules:
+  - `3.5`: the sys pair is 3.5.x and the safe pair 0.4.x, with valid `=` pins,
+    and only those four crates are publishable. The old publish order stays
+    there.
+  - `main` before the freeze: the four 4.x-line crates are publishable.
+  - `main` after the freeze: those four must be `publish = false`.
 - Upstream hosts, zmerlynn maintains. Upstream maintainers are not expected to
   fix Rust code.
 - Prep is staged: on `next` here first, then in a branch of a fork of
@@ -108,7 +120,7 @@ keeps doing so.
   shim, not yet measured. Those are estimates. The real limit is on the
   compressed `.crate`, and CI checks that.
 - `MANIFOLD3D_LIB_DIR` still links a prebuilt manifold instead.
-- Releases from this repo (4.0.x before the cutover) keep today's git fetch.
+- Releases from this repo (4.x before the cutover) keep today's git fetch.
   Bundled source arrives with the first upstream release. For users that is
   additive: the same build, now also offline.
 
@@ -117,7 +129,8 @@ pre-package hook for copying outside files in, and copying into the tree makes
 it dirty. It has two modes:
 
 - **PR mode** stages the checked-out commit's C++ source. It runs on every PR
-  that touches a packaged path, and its output can never be published.
+  that touches a packaged path, and its output can never be published. Its
+  coverage step only reports, since coverage is advisory on PRs (section 8).
 - **Release mode** takes an immutable upstream tag, resolves it and the oneTBB
   and shim tags to full commit IDs, and refuses a tag whose commit differs from
   what an earlier run recorded.
@@ -130,10 +143,13 @@ In either mode the tool:
 3. runs `cargo package`, checks the `.crate` size and file list, and asserts
    the license files are present
 4. runs the API coverage and ABI checks against the staged headers, since the
-   Rust commit and the C++ commit can differ (a sys fix on a backport branch)
+   Rust commit and the C++ commit can differ (a sys fix on a backport branch).
+   Coverage fails the run in release mode only.
 5. builds from the extracted `.crate` with the network denied and
    `MANIFOLD_DOWNLOADS=OFF`, with and without `parallel`, and runs the safe
-   crate's tests against that build
+   crate's tests against that build. The same `.crate` also builds offline
+   for wasm32-unknown-unknown, with the zero-import and smoke checks, since
+   only the package carries the vendored shim.
 6. records the Rust, manifold, oneTBB and shim commits in the package, and the
    `.crate` checksum in the run
 
@@ -194,13 +210,16 @@ same way.
 - We propose that 4.x minors change the C API additively only: new functions
   and types, no removals or signature changes, with breaks waiting for 5.0.
   3.4 and 3.5 both removed or changed C functions, so this would be new. The
-  ABI checker can compare the header against the latest 4.x tag and flag a
-  removal or changed signature, so upstream sees a break before it merges. If
-  upstream agrees, `manifold3d` depends on `-sys` with `^4` and releases only
-  when it wants to. If not, the `~4.0` rule above stands (question 1).
-- Rust-only fixes to an already-tagged tree go on a short backport branch cut
-  from that tag, published from there. No standing 4.x release branch is
-  needed for Rust.
+  current ABI check cannot enforce that: it compares our Rust declarations
+  with one header, so a PR that changes a C signature and the Rust side
+  together passes. Enforcing it needs a new check that compares the PR's
+  header with the latest 4.x tag's, allowing additions and rejecting removed
+  or changed functions, callbacks, enum values and layouts. If upstream agrees
+  and that check exists, `manifold3d` depends on `-sys` with `^4` and releases
+  only when it wants to. Until then the `~4.0` rule above stands (question 1).
+- After the cutover, Rust-only fixes to an already-tagged tree go on a short
+  backport branch cut from that tag, which by then contains `bindings/rust/`,
+  and publish from there. No standing 4.x release branch is needed for Rust.
 
 Why not match upstream's number, as PyPI's `manifold3d` and npm's
 `manifold-3d` do: Cargo resolves `^4.0` to any 4.x, so a lockstep safe crate
@@ -237,9 +256,11 @@ upstream builds and tests on every PR with no path filter.
   publish.
 - The packaging check (PR mode of the staging tool) runs on every PR that
   touches a packaged path, `src/` included, since `src/` ships in the `.crate`.
-  It is its own job, so it does not pull in the whole matrix.
+  It is its own job and required whenever it runs, so a `src/` change that
+  breaks the package blocks without pulling in the whole matrix.
 - The full set runs when a PR touches `bindings/rust/`, `bindings/c/`,
-  `include/`, the root `CMakeLists.txt`, `cmake/` or the Rust workflow, and is
+  `bindings/CMakeLists.txt`, `include/`, the root `CMakeLists.txt`, `cmake/`
+  or the Rust workflow, and is
   required when it runs. It is every lane we run today: Format, Deny, macOS,
   Windows, Linux without TBB, MSRV, semver, clippy and docs, both wasm targets,
   Nix offline, the packaging check, and the sanitizer. `src/` changes rely on
@@ -247,18 +268,28 @@ upstream builds and tests on every PR with no path filter.
 - GitHub treats a required check whose workflow a `paths:` filter skipped as
   never reported, which blocks the merge. So the full set hangs off one
   required gate job that runs with `always()`. A change-detector job outputs
-  `full_required=true|false`. The gate fails unless the detector succeeded, and
-  when `full_required` is true it requires success from the exact list of
-  expected jobs. It passes when `full_required` is false. The workflow also
-  runs on `merge_group`, in case upstream uses a merge queue.
+  `full_required` and `package_required`, both derived from the staging
+  tool's packaged-path list so the two cannot drift. The gate fails unless the
+  detector succeeded, and requires success from the exact list of jobs each
+  true output calls for. It passes when both are false. The Rust workflow also
+  runs on `merge_group`, but upstream's other required workflows do not, so a
+  merge queue would need them all changed. That is upstream's call.
 - Every CI selector, cache key, `-p` argument and cbindgen crate name moves to
   the real crates, not the facades.
 
 ### 9. Publishing and ownership
 
 - Until the cutover, releases publish from this repo with the `publish` skill,
-  as today. After it, only upstream publishes, and its first version must be
-  above the last one published here.
+  as today. After it, only upstream publishes 4.x, and its first version of
+  each crate must be above the last one published here.
+- Before the cutover release, freeze 4.x releases here: check that every
+  release finished, record each crate's last version and checksum, check
+  ownership and the trusted-publisher entries, and make 4.x unpublishable
+  here (`publish = false` on `main`, which the guard then requires). The
+  freeze also compares the Rust tree of the last release here with
+  `bindings/rust/` at the cutover tag, after the expected path and name
+  changes, and fails on any other difference, so no fix released here is
+  missing upstream.
 - One workflow, `.github/workflows/rust-publish.yml`, with crates.io trusted
   publishing (no stored token). It has two release units, each resumable, and
   it skips versions that are already published:
@@ -267,9 +298,12 @@ upstream builds and tests on every PR with no path filter.
 - Resuming never trusts a version just because it exists: for an
   already-published version, the workflow downloads it and requires its
   checksum and recorded commits to match the staged artifact, and aborts on
-  any mismatch, before publishing anything that pins it.
+  any mismatch, before publishing anything that pins it. A no-upload mode
+  tests that path against a synthetic version, since a real version published
+  from here was built differently and can never match.
 - Triggers: an upstream GitHub release runs the sys unit at the new upstream
-  version, and the safe unit when its version changed. Manual dispatch runs
+  version, and the safe unit when its version changed. The safe unit starts
+  only after the sys unit has finished and its versions show in the index. Manual dispatch runs
   either unit for Rust-only releases. A sys fix takes an exact upstream tag
   and vendors that, never master. A safe-only release is verified against the
   published `-sys` from crates.io, not the path dependency.
@@ -308,10 +342,10 @@ wasm32-unknown-unknown target beyond Rust, and replace the vendored copy.
 
 ### 11. This repo afterwards
 
-The README points to the new home. Issues move or close. `main` keeps 3.5.x
-patches only as long as needed. The repo is archived after the first upstream
-Rust release has shipped and the publish and recovery paths have worked once,
-not just because 4.0 was tagged. Existing crate versions stay downloadable.
+The README points to the new home. Issues move or close. The `3.5` branch
+keeps 3.5.x patches only as long as needed. The repo is archived after the
+first upstream Rust release has shipped all four crates and the publish and
+recovery paths have worked once, not just because 4.0 was tagged. Existing crate versions stay downloadable.
 
 ## Phases
 
@@ -329,19 +363,24 @@ not just because 4.0 was tagged. Existing crate versions stay downloadable.
    `manifold-csg` names facades. Rename the env vars, with the hard error for
    old names. Relicense to Apache-2.0. Take `manifold3d-macros` out of the next
    workspace. Switch `-sys` to the `100 * upstream_patch + n` numbering.
-2. **Upstream tags 4.0.** `next` pins `v4.0.0` and merges into `main`. Publish
+   Rewrite the publish skill's order for the new canonical crates:
+   `manifold3d-sys`, `manifold-csg-sys`, `manifold3d`, `manifold-csg`.
+2. **Upstream tags 4.0.** Cut a protected `3.5` branch from `main`. `next`
+   pins `v4.0.0` and merges into `main`. Publish
    `manifold3d-sys` 4.0.0 and `manifold3d` 0.5.0, then the facades, from here.
 3. **In a fork branch of `elalish/manifold`.** Import the tree as
    `bindings/rust/`. Add the in-tree source dir, the staging tool, the CI jobs
    and gate, the publish workflow and the playground build. Drop the
-   downstream-only machinery. Prove the staging tool and publish workflow in
-   dry runs, including release mode against `v4.0.0`. Carry over fixes from
-   here as they land, and rebase on master.
-4. **Cutover.** The upstream PR merges. From then on fixes land upstream only
-   and this repo stops publishing. The next upstream tag, or a Rust-only fix
-   on a backport branch, is the first upstream Rust release.
-5. **Here, afterwards.** See section 11.
-6. **Later.** Move `wasm-cxx-shim` into upstream.
+   downstream-only machinery. Prove the staging tool in release mode against
+   `v4.0.0` without publishing, and the publish workflow in its no-upload
+   mode. Carry over fixes from here as they land, and rebase on master.
+4. **Merge upstream.** The upstream PR merges. 4.x fixes still land here
+   first and publish from here until the next step.
+5. **Cutover.** Freeze 4.x releases here (section 9). Then the first upstream
+   release tag that contains `bindings/rust/` publishes all four crates from
+   upstream. From then on 4.x fixes land upstream only.
+6. **Here, afterwards.** See section 11.
+7. **Later.** Move `wasm-cxx-shim` into upstream.
 
 ## What users see at each step
 
@@ -349,7 +388,7 @@ not just because 4.0 was tagged. Existing crate versions stay downloadable.
 |---|---|
 | Phases 0-1 | None for crates.io users. Git users of `next` break on the renames. |
 | 4.0 release from here | `"0.4"` and `"3"` requirements stay on the old line. Moving to 0.5 / 4.0 is opt-in and brings the API, name and env var changes. Raw `-sys` users who write `"4.0.0"` get any 4.x, so the docs ask for `~4.0`. Emscripten users of a facade must add `manifold3d-sys` directly to read `DEP_MANIFOLD_LINK_ARGS`. A graph that mixes 3.5 and 4.0 sys crates fails to resolve, because both keep `links = "manifold"`. |
-| First upstream release | No API change from the move itself. `-sys` builds offline by default. The crates' repository link points at upstream. |
+| First upstream release (the cutover) | All four crates get a new version. No API change from the move itself. `-sys` builds offline by default. The crates' repository link points at upstream. |
 | Archive | Old releases stay downloadable. 3.5 maintenance and issue support end. |
 
 ## Questions for upstream
@@ -388,14 +427,17 @@ Assumptions. Tell us if any is wrong:
 - Rust 4.0 ships from the bindings repo when you tag 4.0, and the move
   follows. Your 4.0 notes can point at it.
 
-- Prepare-release also sets the Rust versions (`scripts/set_version.py`
-  already edits CMakeLists, pyproject, flake and package.json) and runs the
-  Rust staging check in PR mode before tagging.
+- Prepare-release also sets the Rust versions and runs the Rust staging check
+  in PR mode before tagging. Today it takes one version and
+  `scripts/set_version.py` writes it everywhere, so it would gain a derived
+  `-sys` version (upstream 4.0.1 gives 4.0.100), an optional safe-crate
+  version, and a check that both are above what crates.io has.
 - Your release tags never move once pushed. The staging tool refuses a tag
   whose commit changed, including oneTBB's.
 - Rust publishes for final releases only. Upstream has not cut a pre-release
   so far.
-- No merge queue today. The Rust gate handles `merge_group` anyway.
+- No merge queue today. The Rust gate handles `merge_group`, but your other
+  required workflows would need it too before you turn one on.
 
 To settle in review, since they are cheap to change later:
 
