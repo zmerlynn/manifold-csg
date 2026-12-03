@@ -1,6 +1,6 @@
 # The `next` branch
 
-`next` carries the port to upstream manifold 4.0 while `main` keeps shipping 3.5.x patch releases. It tracks upstream master by commit SHA until upstream tags 4.0. Nothing is published from it. This doc is how it is maintained. When the port merges to `main`, the exit steps at the end remove `next` and this doc.
+`next` carries the port to upstream manifold 4.0 while `main` keeps shipping 3.5.x patch releases. It tracks upstream master by commit SHA until upstream tags 4.0. Nothing is published from it. This doc is how it is maintained. When the port merges to `main`, the exit steps at the end remove `next` and this doc. The move of the bindings into elalish/manifold, which follows the 4.0 release, is planned in [`docs/plans/upstream-move.md`](https://github.com/zmerlynn/manifold-csg/blob/main/docs/plans/upstream-move.md) (on `main`).
 
 ## Why a branch
 
@@ -20,7 +20,7 @@ That's too much to land on `main` piece by piece without blocking 3.5.x releases
 - **PRs only.** A ruleset protects `next` against deletion and force-push, and requires PRs with the required checks below. It doesn't require linear history, so sync PRs can be merged with a merge commit. Strict up-to-date is off.
 - **Merge commits are allowed in the repo for `next`'s sake.** The `main` ruleset still allows only squash and rebase, so `main` stays linear. Port PRs into `next` can be squashed. Sync PRs from `main` must be merged with a merge commit (see "Syncing with main").
 - **The pin is a master SHA.** Move it forward in its own PR into `next`, deliberately. The weekly upstream build (below) shows what a move would bring.
-- **Versions are `0.5.0-dev` (workspace) and `3.99.100-dev` (sys crates).** Choose the real sys major.minor when upstream bumps its `CMakeLists.txt`.
+- **Versions are `0.5.0-dev` (workspace) and `3.99.100-dev` (sys crates).** At the exit the sys crates take upstream's version, `4.0.0` for upstream 4.0.0, as in section 5 of the upstream-move plan.
 
 ## Publish guard
 
@@ -62,7 +62,7 @@ When `main` has commits that `next` lacks and no sync PR is open, this opens "Me
 
 This checks out `next` and points `MANIFOLD_VERSION` at upstream master's HEAD, without committing anything. It then builds the sys crate, runs `check-api-coverage.py` (which names any C function added or removed since the pin), and runs `cargo test`. The step summary lists the upstream commits between `next`'s pin and master. A red run is the notification.
 
-While the port is partway done, `next` doesn't pass at its own pin either, so this will be red. Check the summary for which step failed. A failed sys build or coverage step at master, when the same steps pass on `next` itself, is a new upstream break.
+Check the summary for which step failed. A failed step at master, when the same step passes on `next` itself, is a new upstream break.
 
 ## Moving the pin
 
@@ -81,24 +81,24 @@ Each step is one or more PRs into `next`, and each leaves the branch building.
    - #74: Manifold. The removed smoothing and tolerance APIs went, `as_original` took an `id`, and `winding_number`, relative precision and `manifold_version` arrived. Tests linked again and all passed.
 
    The safe API breaks the plan had as a separate step landed with their modules, along with `MIGRATION_0.4.2_TO_0.5.0.md`. The tests turned up two upstream behavior changes, and both are in the CHANGELOG: primitives start with original ID 0, and `Manifold::compose` became a union (upstream later removed it).
-2. **Test drift.** None so far beyond the two behavior changes above. Re-check after each pin move.
+2. **Test drift.** Re-check after each pin move. So far:
    - The move to master `2cac6b03` (upstream's C API cleanup for 4.0) brought API changes rather than drift: per-call `CircularQuality` replaced the global circular setters, normals always go in MeshGL channels 3-5 (the old index counted from after position), `RayHit` reports original and face IDs, the MeshGL options structs gained `struct_size`, and `Manifold::compose` went. The wasm-uu lane needed wasm-cxx-shim v0.8.0, which adds `abort` (upstream's `Vec` now aborts on a failed allocation), `nextafter`, and a `stderr`/`fprintf` that drop their output. A segment count passed to a partial `revolve` changed meaning, from divisions across the arc to a full-circle count. The CHANGELOG and migration guide cover them.
    - The move to master `f2ac962f` brought per-Manifold relative precision (`with_precision` / `precision` replace the process-global setter, and built shapes and `MeshGL` input get float precision while `MeshGL64` input keeps `1e-12`), `remove_degenerates`, batch warps for Manifold and CrossSection, and upstream's error text in `CsgError`. Empty profiles now extrude, revolve and trim to an empty manifold with no error. No existing test needed a new expected number. The CHANGELOG and migration guide cover the behavioral changes.
    - Update expected numbers that change because of upstream kernel changes (boolean tie-breaking, degenerate removal).
    - Note each one in the CHANGELOG's unreleased section and the migration guide. They compile cleanly but change output.
-3. **wasm-uu catch-up (done, #77).** wasm-cxx-shim v0.6.0 tests the `next` pin itself. Building manifold master against the shim needed `frexp`/`fmod` in its libm, a fake advancing `steady_clock::now()`, `__throw_system_error` and an adapted `std::pmr` pool in the reference `libcxx-extras.cpp`, and a `<mutex>` stub that reuses libc++'s own lock types; both repos dropped Clipper2 from the wasm build. Codex adversarial reviews of the shim change and of `main...next` found real issues, fixed in the shim PR and in #76.
-   - The fake clock exists only because upstream's `src/boolean2_diagnostics.h` names `std::chrono::steady_clock` in every build. elalish/manifold#1963 gates that timing behind `MANIFOLD_DEBUG || MANIFOLD_TIMING`. Once it lands and the pin moves past it, drop the fake clock and turn `_LIBCPP_HAS_MONOTONIC_CLOCK` back off, in the shim's reference files and our `wasm32-uu/` copies.
+3. **wasm-uu catch-up (done, #77).** wasm-cxx-shim v0.6.0 tested the `next` pin of the time. v0.8.0 now builds the current pin. Building manifold master against the shim needed `frexp`/`fmod` in its libm, a fake advancing `steady_clock::now()`, `__throw_system_error` and an adapted `std::pmr` pool in the reference `libcxx-extras.cpp`, and a `<mutex>` stub that reuses libc++'s own lock types; both repos dropped Clipper2 from the wasm build. Codex adversarial reviews of the shim change and of `main...next` found real issues, fixed in the shim PR and in #76.
+   - The fake clock is gone. elalish/manifold#1963 stopped manifold naming `std::chrono::steady_clock` in default builds, shim v0.7.0 dropped the clock, and `_LIBCPP_HAS_MONOTONIC_CLOCK` is off again in our `wasm32-uu/` copy.
    - The vendored `wasm32-uu/` files are copies of the shim's `test/manifold-link/` references; re-copy them on every `WASM_CXX_SHIM_TAG` bump (see CLAUDE.md "Pin / shim follow-ups").
-4. **Docs.** `API_COVERAGE.md` and the CLAUDE.md FFI rules were updated with the C API port. The README dependency snippet is left for the exit.
+4. **Docs.** `API_COVERAGE.md` and the CLAUDE.md FFI rules were updated with the C API port. The README is rewritten for the `manifold3d` names in phase 1 of the upstream-move plan.
 
 ## Exit
 
-When upstream tags 4.0.0 or a 4.0 pre-release:
+The upstream-move plan ships 4.0 from this repo first, then moves the bindings. Its phases 1 and 2 are the exit:
 
-1. Pin the tag. `nix-offline` then runs on `next` again, after updating `pinnedSrc` in `flake.nix` as for any pin bump.
-2. Optionally publish `0.5.0-alpha.N` / `4.0.100-alpha.N` from `next`. That takes a deliberate PR into `next` that drops `publish = false` and lets the guard check allow alphas there. Say so in its title.
-3. Tag the tip of `next` as `next-history` so the per-step history survives. Then open the `next` -> `main` PR. It removes `publish = false` and the `-dev` suffixes, and the guard check fails it if either is left. Squash it, since `main` allows only squash and rebase.
-4. Release 0.5.0 / 4.0.100 with the migration guide.
+1. Before the tag, land phase 1 on `next`: `manifold3d` / `manifold3d-sys` become the real crates and the `manifold-csg` names facades, the env vars are renamed, and the license becomes Apache-2.0.
+2. When upstream tags 4.0.0, pin the tag. `nix-offline` then runs on `next` again, after updating `pinnedSrc` in `flake.nix` as for any pin bump.
+3. Tag the tip of `next` as `next-history` so the per-step history survives. A PR into `next` cannot drop `publish = false`, since the guard requires it there. So cut an exit branch from `next-history`, remove `publish = false` and the `-dev` suffixes on it, and open that branch into `main`. The guard fails it on `main` if either is left. Squash it, since `main` allows only squash and rebase. Before the merge, cut a `3.5` branch from `main` in case 3.5.x needs another patch.
+4. Release `manifold3d-sys` 4.0.0 and `manifold3d` 0.5.0, then the facades, with the migration guide.
 5. Clean up:
    - Delete `next-sync.yml`, `next-upstream.yml`, the `next` handling in `ci.yml` and `check-publish-guard.py`, and this doc with its CLAUDE.md section.
    - Delete the `next` ruleset and the `next` branch.
