@@ -40,7 +40,7 @@ polygon helpers) are used internally and don't need direct safe wrappers.
 | `manifold_difference` | [`Manifold::difference`](crates/manifold-csg/src/manifold.rs), `&a - &b` |
 | `manifold_intersection` | [`Manifold::intersection`](crates/manifold-csg/src/manifold.rs), `&a ^ &b` |
 | `manifold_boolean` | [`Manifold::boolean`](crates/manifold-csg/src/manifold.rs) |
-| `manifold_batch_boolean` | [`Manifold::batch_union`](crates/manifold-csg/src/manifold.rs), [`batch_difference`](crates/manifold-csg/src/manifold.rs) |
+| `manifold_batch_boolean` | [`Manifold::batch_boolean`](crates/manifold-csg/src/manifold.rs), [`batch_union`](crates/manifold-csg/src/manifold.rs), [`batch_difference`](crates/manifold-csg/src/manifold.rs) |
 | `manifold_batch_hull` | [`Manifold::batch_hull`](crates/manifold-csg/src/manifold.rs) |
 | `manifold_split` | [`Manifold::split`](crates/manifold-csg/src/manifold.rs) |
 | `manifold_split_by_plane` | [`Manifold::split_by_plane`](crates/manifold-csg/src/manifold.rs) |
@@ -188,8 +188,8 @@ and frees it, so the vector accessors are internal.
 | `manifold_meshgl64_copy` | Internal (Clone impl) |
 | `manifold_meshgl_w_options` | [`MeshGL::new_with_options`](crates/manifold-csg/src/mesh.rs) |
 | `manifold_meshgl64_w_options` | [`MeshGL64::new_with_options`](crates/manifold-csg/src/mesh.rs) |
-| `manifold_meshgl_w_tangents` | [`MeshGL::new_with_tangents`](crates/manifold-csg/src/mesh.rs) |
-| `manifold_meshgl64_w_tangents` | [`MeshGL64::new_with_tangents`](crates/manifold-csg/src/mesh.rs) |
+| `manifold_meshgl_w_tangents` | Not used: `MeshGL::new_with_options` with `halfedge_tangents` covers it |
+| `manifold_meshgl64_w_tangents` | Not used: `MeshGL64::new_with_options` with `halfedge_tangents` covers it |
 | `manifold_meshgl_halfedge_tangent` | [`MeshGL::halfedge_tangent`](crates/manifold-csg/src/mesh.rs) |
 | `manifold_meshgl64_halfedge_tangent` | [`MeshGL64::halfedge_tangent`](crates/manifold-csg/src/mesh.rs) |
 | `manifold_meshgl_tangent_length` | Internal |
@@ -381,7 +381,7 @@ otherwise (`Not used`, `Not wrapped`).
 | Ray casting | 1 | 2 | 0 |
 | CrossSection construction & booleans | 20 | 0 | 0 |
 | CrossSection transforms & queries | 15 | 0 | 0 |
-| MeshGL/MeshGL64 | 42 | 20 | 0 |
+| MeshGL/MeshGL64 | 40 | 20 | 2 |
 | Triangulation | 1 | 2 | 0 |
 | Quality and globals | 4 | 0 | 0 |
 | Box3D (BoundingBox) | 16 | 0 | 0 |
@@ -390,13 +390,19 @@ otherwise (`Not used`, `Not wrapped`).
 | Vector containers | 0 | 10 | 4 |
 | ExecutionContext (cancel/progress + factories) | 8 | 0 | 0 |
 | Delete | 0 | 13 | 0 |
-| **Total** | **191** | **52** | **7** |
+| **Total** | **189** | **52** | **9** |
 
-191 + 52 + 7 = 250, matching the sys crate's 250 declarations.
+189 + 52 + 9 = 250, matching the sys crate's 250 declarations.
 
 "Bound, unused" means the function is declared in `manifold-csg-sys` but the
 safe crate never calls it: vector and polygon operations with no safe-API
-consumer. They stay bound so callers working at the sys level have the whole C
+consumer, and the two `*_w_tangents` constructors, which `new_with_options`
+covers. They stay bound so callers working at the sys level have the whole C
 API available.
+
+`types.h` also has two `static inline` helpers, `manifold_meshgl_options_init`
+and `manifold_meshgl64_options_init`, with no symbol to bind. The sys crate
+has `const fn` versions of them under the same names. The coverage check only
+reads `manifoldc.h`, so it does not count them.
 
 All operations commonly needed for CSG workflows have safe wrappers.

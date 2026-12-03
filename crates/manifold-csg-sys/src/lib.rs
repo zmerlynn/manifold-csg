@@ -209,6 +209,51 @@ pub struct ManifoldMeshGL64Options {
     pub face_id: *const u64,
 }
 
+/// Rust version of the `static inline` `manifold_meshgl_options_init()` in
+/// `types.h`, which has no symbol to link: every field empty and
+/// `struct_size` set. Start from this and fill in the fields you need.
+#[must_use]
+pub const fn manifold_meshgl_options_init() -> ManifoldMeshGLOptions {
+    ManifoldMeshGLOptions {
+        struct_size: core::mem::size_of::<ManifoldMeshGLOptions>(),
+        run_indices: core::ptr::null(),
+        run_indices_length: 0,
+        run_original_ids: core::ptr::null(),
+        run_original_ids_length: 0,
+        merge_from_vert: core::ptr::null(),
+        merge_to_vert: core::ptr::null(),
+        merge_verts_length: 0,
+        halfedge_tangents: core::ptr::null(),
+        run_transform: core::ptr::null(),
+        run_transform_length: 0,
+        run_flags: core::ptr::null(),
+        run_flags_length: 0,
+        face_id: core::ptr::null(),
+    }
+}
+
+/// Rust version of the `static inline` `manifold_meshgl64_options_init()` in
+/// `types.h`. See [`manifold_meshgl_options_init`].
+#[must_use]
+pub const fn manifold_meshgl64_options_init() -> ManifoldMeshGL64Options {
+    ManifoldMeshGL64Options {
+        struct_size: core::mem::size_of::<ManifoldMeshGL64Options>(),
+        run_indices: core::ptr::null(),
+        run_indices_length: 0,
+        run_original_ids: core::ptr::null(),
+        run_original_ids_length: 0,
+        merge_from_vert: core::ptr::null(),
+        merge_to_vert: core::ptr::null(),
+        merge_verts_length: 0,
+        halfedge_tangents: core::ptr::null(),
+        run_transform: core::ptr::null(),
+        run_transform_length: 0,
+        run_flags: core::ptr::null(),
+        run_flags_length: 0,
+        face_id: core::ptr::null(),
+    }
+}
+
 // ── Enums ───────────────────────────────────────────────────────────────
 
 /// Boolean operation type for `manifold_batch_boolean`.

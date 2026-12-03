@@ -663,7 +663,12 @@ impl Manifold {
         Self::from_handle(unsafe { manifold_boolean(self.ptr, other.ptr, op.to_ffi()) })
     }
 
-    /// Decompose into connected components.
+    /// Decompose into topologically disconnected pieces.
+    ///
+    /// An enclosed void (a negative-volume shell) stays with the shell that
+    /// encloses it, so a hollow sphere is one piece. 3.x returned the void
+    /// as a separate, inside-out manifold. If everything is connected, the
+    /// result is one copy of `self`.
     #[must_use]
     pub fn decompose(&self) -> Vec<Self> {
         // SAFETY: self.ptr is valid (invariant), and the call returns a new handle.

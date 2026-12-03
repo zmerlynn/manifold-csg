@@ -242,41 +242,6 @@ impl MeshGL {
         Ok(Self { ptr })
     }
 
-    /// Create a MeshGL with halfedge tangent data.
-    ///
-    /// `halfedge_tangent` must have `num_tri * 3 * 4` elements (4 floats per
-    /// halfedge, 3 halfedges per triangle).
-    ///
-    /// # Errors
-    ///
-    /// Returns [`CsgError::InvalidInput`] if the mesh buffers are malformed or
-    /// the tangent buffer length is not `num_tri * 3 * 4`.
-    pub fn new_with_tangents(
-        vert_props: &[f32],
-        n_props: usize,
-        tri_indices: &[u32],
-        halfedge_tangent: &[f32],
-    ) -> Result<Self, CsgError> {
-        validate_mesh_shape(vert_props.len(), n_props, tri_indices.len())?;
-        let n_verts = vert_props.len() / n_props;
-        let n_tris = tri_indices.len() / 3;
-        validate_tangent_len(halfedge_tangent.len(), n_tris)?;
-
-        // SAFETY: the slice lengths were validated against n_verts, n_props and
-        // n_tris, the slices outlive the call, and it returns a new handle.
-        let ptr = owned(unsafe {
-            manifold_meshgl_w_tangents(
-                vert_props.as_ptr(),
-                n_verts,
-                n_props,
-                tri_indices.as_ptr(),
-                n_tris,
-                halfedge_tangent.as_ptr(),
-            )
-        });
-        Ok(Self { ptr })
-    }
-
     /// Create a MeshGL with optional run, merge, and tangent metadata.
     ///
     /// # Errors
@@ -600,40 +565,6 @@ impl MeshGL64 {
                 n_props,
                 tri_indices.as_ptr(),
                 n_tris,
-            )
-        });
-        Ok(Self { ptr })
-    }
-
-    /// Create a MeshGL64 with halfedge tangent data.
-    ///
-    /// See [`MeshGL::new_with_tangents`] for details.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`CsgError::InvalidInput`] if the mesh buffers are malformed or
-    /// the tangent buffer length is not `num_tri * 3 * 4`.
-    pub fn new_with_tangents(
-        vert_props: &[f64],
-        n_props: usize,
-        tri_indices: &[u64],
-        halfedge_tangent: &[f64],
-    ) -> Result<Self, CsgError> {
-        validate_mesh_shape(vert_props.len(), n_props, tri_indices.len())?;
-        let n_verts = vert_props.len() / n_props;
-        let n_tris = tri_indices.len() / 3;
-        validate_tangent_len(halfedge_tangent.len(), n_tris)?;
-
-        // SAFETY: the slice lengths were validated against n_verts, n_props and
-        // n_tris, the slices outlive the call, and it returns a new handle.
-        let ptr = owned(unsafe {
-            manifold_meshgl64_w_tangents(
-                vert_props.as_ptr(),
-                n_verts,
-                n_props,
-                tri_indices.as_ptr(),
-                n_tris,
-                halfedge_tangent.as_ptr(),
             )
         });
         Ok(Self { ptr })

@@ -617,13 +617,39 @@ fn cross_section_is_send() {
 
 #[test]
 fn f64_precision_at_large_coordinates() {
-    // Verify sub-mm features survive round-trip at large coordinates.
-    // This is the key advantage of MeshGL64 over MeshGL (f32).
-    let cube = Manifold::cube(0.5, 0.5, 0.5, true).translate(1000.0, 1000.0, 1000.0);
-    let (verts, n_props, indices) = cube.to_mesh_f64();
+    // A 1e-5 cube at 1000: f32 spacing there is about 6e-5, so the feature
+    // only survives through MeshGL64. Built shapes start at float precision,
+    // which would also merge it, hence with_precision first.
+    let side = 1e-5;
+    let tiny = Manifold::cube(side, side, side, false)
+        .with_precision(Manifold::MIN_RELATIVE_PRECISION)
+        .translate(1000.0, 1000.0, 1000.0);
+    assert_relative_eq!(
+        tiny.volume(),
+        side.powi(3),
+        epsilon = 0.0,
+        max_relative = 1e-3
+    );
+
+    let (verts, n_props, indices) = tiny.to_mesh_f64();
     let rebuilt = Manifold::from_mesh_f64(&verts, n_props, &indices).unwrap();
-    // 0.5^3 = 0.125 mm^3 — should survive f64 round-trip.
-    assert_relative_eq!(rebuilt.volume(), 0.125, epsilon = 0.01);
+    assert_relative_eq!(
+        rebuilt.volume(),
+        side.powi(3),
+        epsilon = 0.0,
+        max_relative = 1e-3
+    );
+
+    // The same mesh through f32 loses the feature, so the test tells the
+    // two paths apart.
+    let (verts32, n_props32, _) = tiny.to_mesh_f32();
+    let xs: Vec<f32> = verts32.chunks(n_props32).map(|v| v[0]).collect();
+    let spread =
+        xs.iter().copied().fold(f32::MIN, f32::max) - xs.iter().copied().fold(f32::MAX, f32::min);
+    assert!(
+        (f64::from(spread) - side).abs() > side / 2.0,
+        "f32 kept the feature, spread {spread}"
+    );
 }
 
 // ── Bounding box tests ──────────────────────────────────────────────────
@@ -702,12 +728,23 @@ fn meshgl_invalid_shapes_return_error() {
     assert!(MeshGL::new(&[], 2, &[]).is_err());
     assert!(MeshGL::new(&[0.0, 0.0], 3, &[]).is_err());
     assert!(MeshGL::new(&[], 3, &[0, 1]).is_err());
-    assert!(MeshGL::new_with_tangents(&[], 3, &[], &[0.0]).is_err());
+    assert!(
+        MeshGL::new_with_options(&[], 3, &[], MeshGLOptions::new().halfedge_tangents(&[0.0]))
+            .is_err()
+    );
 
     assert!(MeshGL64::new(&[], 2, &[]).is_err());
     assert!(MeshGL64::new(&[0.0, 0.0], 3, &[]).is_err());
     assert!(MeshGL64::new(&[], 3, &[0, 1]).is_err());
-    assert!(MeshGL64::new_with_tangents(&[], 3, &[], &[0.0]).is_err());
+    assert!(
+        MeshGL64::new_with_options(
+            &[],
+            3,
+            &[],
+            MeshGL64Options::new().halfedge_tangents(&[0.0])
+        )
+        .is_err()
+    );
 }
 
 #[test]
@@ -1010,6 +1047,11 @@ fn ray_cast_through_cube() {
     distances.sort_by(|a, b| a.partial_cmp(b).unwrap());
     assert_relative_eq!(distances[0], 0.0, epsilon = 0.1);
     assert_relative_eq!(distances[1], 10.0, epsilon = 0.1);
+    // crossing is +1 where the ray enters the solid and -1 where it leaves.
+    let mut by_x: Vec<_> = hits.iter().collect();
+    by_x.sort_by(|a, b| a.position[0].partial_cmp(&b.position[0]).unwrap());
+    assert_eq!(by_x[0].crossing, 1);
+    assert_eq!(by_x[1].crossing, -1);
 }
 
 #[test]
@@ -1121,12 +1163,6 @@ fn num_prop_on_constructed_manifold() {
     // calculate_normals writes the first three properties after position.
     let with_normals = cube.calculate_normals(60.0);
     assert_eq!(with_normals.num_prop(), 3);
-}
-
-#[test]
-fn original_id_is_non_negative() {
-    let cube = Manifold::cube(10.0, 10.0, 10.0, true);
-    assert!(cube.original_id() >= 0);
 }
 
 // ── Batch difference test ───────────────────────────────────────────
@@ -2114,7 +2150,7 @@ fn cross_section_batch_hull() {
     assert!(hull.area() > 4.0);
 }
 
-// ── Remaining coverage: CrossSection rotate, mirror, bounds_rect2 ──────
+// ── Remaining coverage: CrossSection rotate, mirror ────────────────────
 
 #[test]
 fn cross_section_rotate() {
@@ -2134,16 +2170,6 @@ fn cross_section_mirror() {
     let r = mirrored.bounds();
     // Original is [0,10] x [0,10]; mirrored across Y axis becomes [-10,0] x [0,10].
     assert!(r.min()[0] < 0.0);
-}
-
-#[test]
-fn cross_section_bounds_rect2() {
-    let cs = CrossSection::square(10.0, 6.0, false);
-    let r = cs.bounds_rect2();
-    assert_relative_eq!(r.min_x, 0.0, epsilon = 0.1);
-    assert_relative_eq!(r.min_y, 0.0, epsilon = 0.1);
-    assert_relative_eq!(r.max_x, 10.0, epsilon = 0.1);
-    assert_relative_eq!(r.max_y, 6.0, epsilon = 0.1);
 }
 
 // ── Remaining coverage: quality globals ────────────────────────────────
@@ -2526,30 +2552,151 @@ fn meshgl64_obj_round_trip() {
 // ── MeshGL with tangents ───────────────────────────────────────────────
 
 #[test]
-fn meshgl_new_with_tangents() {
+fn meshgl_with_halfedge_tangents() {
     let cube = Manifold::cube(5.0, 5.0, 5.0, false);
     let (verts, n_props, indices) = cube.to_mesh_f32();
     let n_tris = indices.len() / 3;
-    // 4 floats per halfedge, 3 halfedges per triangle
-    let tangents = vec![0.0f32; n_tris * 3 * 4];
-    let mesh =
-        MeshGL::new_with_tangents(&verts, n_props, &indices, &tangents).expect("valid MeshGL");
+    // 4 floats per halfedge, 3 halfedges per triangle. Distinct values, so
+    // a reorder or a zero-fill would show.
+    let tangents: Vec<f32> = (0..n_tris * 3 * 4).map(|i| i as f32 * 0.25 + 1.0).collect();
+    let options = MeshGLOptions::new().halfedge_tangents(&tangents);
+    let mesh = MeshGL::new_with_options(&verts, n_props, &indices, options).expect("valid MeshGL");
     assert_eq!(mesh.num_vert(), verts.len() / n_props);
     assert_eq!(mesh.num_tri(), n_tris);
-    assert_eq!(mesh.halfedge_tangent().len(), tangents.len());
+    assert_eq!(mesh.halfedge_tangent(), tangents);
 }
 
 #[test]
-fn meshgl64_new_with_tangents() {
+fn meshgl64_with_halfedge_tangents() {
     let cube = Manifold::cube(5.0, 5.0, 5.0, false);
     let (verts, n_props, indices) = cube.to_mesh_f64();
     let n_tris = indices.len() / 3;
-    let tangents = vec![0.0f64; n_tris * 3 * 4];
+    let tangents: Vec<f64> = (0..n_tris * 3 * 4).map(|i| i as f64 * 0.25 + 1.0).collect();
+    let options = MeshGL64Options::new().halfedge_tangents(&tangents);
     let mesh =
-        MeshGL64::new_with_tangents(&verts, n_props, &indices, &tangents).expect("valid MeshGL64");
+        MeshGL64::new_with_options(&verts, n_props, &indices, options).expect("valid MeshGL64");
     assert_eq!(mesh.num_vert(), verts.len() / n_props);
     assert_eq!(mesh.num_tri(), n_tris);
-    assert_eq!(mesh.halfedge_tangent().len(), tangents.len());
+    assert_eq!(mesh.halfedge_tangent(), tangents);
+}
+
+#[test]
+fn sys_options_init_builds_a_mesh() {
+    use manifold_csg_sys::{
+        manifold_delete_meshgl, manifold_delete_meshgl64, manifold_meshgl_num_tri,
+        manifold_meshgl_options_init, manifold_meshgl_w_options, manifold_meshgl64_num_tri,
+        manifold_meshgl64_options_init, manifold_meshgl64_w_options,
+    };
+    // Usable in a const context, with every field empty and struct_size
+    // exact, as the static inline helpers in types.h give.
+    const OPTIONS: manifold_csg_sys::ManifoldMeshGLOptions = manifold_meshgl_options_init();
+    const OPTIONS64: manifold_csg_sys::ManifoldMeshGL64Options = manifold_meshgl64_options_init();
+    assert_eq!(
+        OPTIONS.struct_size,
+        std::mem::size_of::<manifold_csg_sys::ManifoldMeshGLOptions>()
+    );
+    assert_eq!(
+        OPTIONS64.struct_size,
+        std::mem::size_of::<manifold_csg_sys::ManifoldMeshGL64Options>()
+    );
+    let o = OPTIONS;
+    assert!(o.run_indices.is_null() && o.run_original_ids.is_null());
+    assert!(o.merge_from_vert.is_null() && o.merge_to_vert.is_null());
+    assert!(o.halfedge_tangents.is_null() && o.run_transform.is_null());
+    assert!(o.run_flags.is_null() && o.face_id.is_null());
+    assert_eq!(
+        [
+            o.run_indices_length,
+            o.run_original_ids_length,
+            o.merge_verts_length,
+            o.run_transform_length,
+            o.run_flags_length
+        ],
+        [0; 5]
+    );
+    let o = OPTIONS64;
+    assert!(o.run_indices.is_null() && o.run_original_ids.is_null());
+    assert!(o.merge_from_vert.is_null() && o.merge_to_vert.is_null());
+    assert!(o.halfedge_tangents.is_null() && o.run_transform.is_null());
+    assert!(o.run_flags.is_null() && o.face_id.is_null());
+    assert_eq!(
+        [
+            o.run_indices_length,
+            o.run_original_ids_length,
+            o.merge_verts_length,
+            o.run_transform_length,
+            o.run_flags_length
+        ],
+        [0; 5]
+    );
+
+    // And upstream accepts them: it aborts on a bad struct_size.
+    let verts32 = [0.0f32, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0];
+    let tris32 = [0u32, 1, 2];
+    let options = manifold_meshgl_options_init();
+    // SAFETY: the buffers hold 3 vertices of 3 properties and 1 triangle,
+    // options points at no arrays, and the call returns a new handle.
+    let mesh =
+        unsafe { manifold_meshgl_w_options(verts32.as_ptr(), 3, 3, tris32.as_ptr(), 1, &options) };
+    // SAFETY: mesh is the valid handle returned above.
+    assert_eq!(unsafe { manifold_meshgl_num_tri(mesh) }, 1);
+    // SAFETY: mesh is valid and not used after this.
+    unsafe { manifold_delete_meshgl(mesh) };
+
+    let verts64 = [0.0f64, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0];
+    let tris64 = [0u64, 1, 2];
+    let options64 = manifold_meshgl64_options_init();
+    // SAFETY: as above, for the 64-bit buffers.
+    let mesh64 = unsafe {
+        manifold_meshgl64_w_options(verts64.as_ptr(), 3, 3, tris64.as_ptr(), 1, &options64)
+    };
+    // SAFETY: mesh64 is the valid handle returned above.
+    assert_eq!(unsafe { manifold_meshgl64_num_tri(mesh64) }, 1);
+    // SAFETY: mesh64 is valid and not used after this.
+    unsafe { manifold_delete_meshgl64(mesh64) };
+}
+
+// ── 4.0 behavior changes that compile unchanged ────────────────────────
+
+#[test]
+fn decompose_keeps_a_void_with_its_shell() {
+    // 3.x returned the inner void as a second, inside-out manifold.
+    let hollow = &Manifold::cube(10.0, 10.0, 10.0, true) - &Manifold::cube(5.0, 5.0, 5.0, true);
+    let parts = hollow.decompose();
+    assert_eq!(parts.len(), 1);
+    assert_relative_eq!(parts[0].volume(), 1000.0 - 125.0, epsilon = 1e-6);
+}
+
+#[test]
+fn cross_section_simplify_zero_scales_with_coordinates() {
+    // A square of side `size` with one extra vertex 1e-8 off its top edge.
+    // A literal zero tolerance would keep that vertex at any size. Upstream's
+    // tolerance at 0 scales with the coordinates, so it keeps it at 10 and
+    // drops it at 1e6.
+    let simplified_verts = |size: f64| {
+        let poly = vec![vec![
+            [0.0, 0.0],
+            [size, 0.0],
+            [size, size],
+            [size / 2.0, size + 1e-8],
+            [0.0, size],
+        ]];
+        let cs = CrossSection::from_polygons(&poly);
+        assert_eq!(cs.num_vert(), 5);
+        cs.simplify(0.0).num_vert()
+    };
+    assert_eq!(simplified_verts(10.0), 5);
+    assert_eq!(simplified_verts(1e6), 4);
+}
+
+#[test]
+fn sphere_segments_round_up_to_a_multiple_of_four() {
+    // 0.4's set_circular_segments(10) gave spheres 8 segments (rounded
+    // down). The per-call count that replaces it rounds up, to 12.
+    let verts = |segments: i32| Manifold::sphere(1.0, segments).num_vert();
+    assert_eq!(verts(10), verts(12));
+    assert_eq!(verts(9), verts(12));
+    assert_ne!(verts(8), verts(12));
 }
 
 // ── Test gap coverage (from deep review W5) ────────────────────────────
