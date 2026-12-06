@@ -402,6 +402,12 @@ If you use `manifold-csg-sys` directly, every function changed shape:
   an options struct with every field empty and `struct_size` set. Start from
   them rather than a zeroed struct, which makes upstream abort.
 
+## License
+
+0.5.0 (and the 4.0.x sys crates) are Apache-2.0 only, matching upstream
+manifold. 0.4.x / 3.5.x and earlier stay Apache-2.0 OR MIT. If your license policy (`cargo deny`, for example) let
+these crates through on MIT alone, allow Apache-2.0.
+
 ## AI prompt
 
 If you would rather hand this to an assistant, the following is enough context:

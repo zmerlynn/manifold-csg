@@ -174,7 +174,7 @@ Review everything a crate maintainer needs for correct, user-friendly publishing
 **Publishing readiness:**
 - `cargo publish --dry-run` for both crates — does it succeed?
 - Crate size — is the published crate reasonably small? (no vendored C++ source, no build artifacts)
-- License files — `LICENSE-APACHE` and `LICENSE-MIT` present and referenced in Cargo.toml
+- License files — `LICENSE-APACHE` present and the license field `Apache-2.0` (only, from 0.5.0 / sys 4.0.0)
 - `links = "manifold"` — will this conflict with other `-sys` crates linking the same library? Document how users should handle this.
 
 **Ecosystem & Cargo evolution:**

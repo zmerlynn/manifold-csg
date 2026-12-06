@@ -17,4 +17,4 @@ direct dependents, and this facade has no `links` key.
 
 ## License
 
-Apache-2.0 OR MIT
+Apache-2.0

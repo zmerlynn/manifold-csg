@@ -90,7 +90,7 @@ Facade dry runs will fail if their canonical counterparts aren't already on crat
 For each crate, check:
 - **Crate size** — warn if over 500KB (we don't vendor C++ source, so it should be small)
 - **File list** — `cargo package --list -p <crate>` — verify no secrets, build artifacts, or unnecessary files are included
-- **License files** — `LICENSE-APACHE` and `LICENSE-MIT` must be present
+- **License files** — `LICENSE-APACHE` must be present (Apache-2.0 only from 0.5.0 for the safe crates and 4.0.0 for the sys crates)
 
 ### 7. docs.rs build simulation
 
