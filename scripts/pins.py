@@ -24,6 +24,7 @@ crates are renamed there. Exactly one package under crates/ may carry it.
 """
 
 import functools
+import os
 import re
 import sys
 import tomllib
@@ -32,6 +33,24 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 TAG = re.compile(r"v([0-9]+\.[0-9]+\.[0-9]+)")
+
+
+# Tooling env vars renamed with the crates, old name first. There is no
+# fallback: an old name that is still set fails, rather than being ignored
+# while the script quietly fetches or checks something else.
+RENAMED_ENV = {
+    "MANIFOLD_CSG_HEADER": "MANIFOLD3D_HEADER",
+    "MANIFOLD_CSG_HEADER_DIR": "MANIFOLD3D_HEADER_DIR",
+    "MANIFOLD_CSG_SYS_DIR": "MANIFOLD3D_SYS_DIR",
+}
+
+
+def env(name):
+    """os.environ.get(name), but exit if the var's pre-rename name is set."""
+    old = [o for o, n in RENAMED_ENV.items() if n == name and o in os.environ]
+    if old:
+        raise SystemExit(f"{old[0]} is now {name}. Rename it and rerun.")
+    return os.environ.get(name)
 
 
 class PinError(Exception):

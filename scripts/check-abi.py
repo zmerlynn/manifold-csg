@@ -50,8 +50,8 @@ target.
 
 Needs cbindgen 0.29.4 and clang (CLANG, default `clang`). The header comes
 from the pinned ref, like check-api-coverage.py, or from
-MANIFOLD_CSG_HEADER_DIR (a directory containing manifold/manifoldc.h and
-manifold/types.h). MANIFOLD_CSG_SYS_DIR points the check at another copy of
+MANIFOLD3D_HEADER_DIR (a directory containing manifold/manifoldc.h and
+manifold/types.h). MANIFOLD3D_SYS_DIR points the check at another copy of
 the sys crate (used by the self-test).
 """
 
@@ -86,19 +86,19 @@ class Fail(Exception):
 
 
 def sys_dir():
-    return Path(os.environ.get("MANIFOLD_CSG_SYS_DIR", pins.SYS))
+    return Path(pins.env("MANIFOLD3D_SYS_DIR") or pins.SYS)
 
 
 # ---- inputs ---------------------------------------------------------------------
 
 def fetch_headers(dest):
-    override = os.environ.get("MANIFOLD_CSG_HEADER_DIR")
+    override = pins.env("MANIFOLD3D_HEADER_DIR")
     out = dest / "manifold"
     out.mkdir(parents=True)
     if override:
         for name in ("manifoldc.h", "types.h"):
             shutil.copy(Path(override) / "manifold" / name, out / name)
-        return f"MANIFOLD_CSG_HEADER_DIR={override}"
+        return f"MANIFOLD3D_HEADER_DIR={override}"
     ref = pins.read("manifold")
     for name in ("manifoldc.h", "types.h"):
         url = HEADER_URL.format(ref=ref, name=name)
@@ -111,7 +111,7 @@ def fetch_headers(dest):
             except OSError as e:
                 last = e
         else:
-            raise Fail(f"cannot fetch {url}: {last}. Set MANIFOLD_CSG_HEADER_DIR to run offline.")
+            raise Fail(f"cannot fetch {url}: {last}. Set MANIFOLD3D_HEADER_DIR to run offline.")
     return ref
 
 
