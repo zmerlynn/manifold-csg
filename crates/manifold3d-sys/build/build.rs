@@ -34,7 +34,7 @@ pub fn build(
     // asked for it.
     if is_emscripten && parallel {
         println!(
-            "cargo:warning=manifold-csg-sys: 'parallel' feature is not supported on \
+            "cargo:warning=manifold3d-sys: 'parallel' feature is not supported on \
              {target}; building without TBB. Disable default-features or the \
              'parallel' feature to silence this warning."
         );
@@ -201,7 +201,7 @@ pub fn build(
         // Space-separated; downstream parses on whitespace. No flag here may
         // contain a literal space — if you ever need that (e.g. paths with
         // spaces in them), change to a different separator like ';' and update
-        // crates/manifold-csg/build.rs to match.
+        // crates/manifold3d/build.rs to match.
         println!("cargo:link_args={}", link_args.join(" "));
     }
 }

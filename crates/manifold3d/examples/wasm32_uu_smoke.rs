@@ -4,13 +4,13 @@
 //!
 //! ```sh
 //! cargo build --example wasm32_uu_smoke \
-//!     --target wasm32-unknown-unknown -p manifold-csg \
+//!     --target wasm32-unknown-unknown -p manifold3d \
 //!     --no-default-features --features unstable-wasm-uu
 //! ```
 //!
 //! Then load the resulting `.wasm` from a Node/JS runner and call the
 //! exported `smoke_run` function — see
-//! `crates/manifold-csg/wasm32-uu-runner/run.mjs` for a working example.
+//! `crates/manifold3d/wasm32-uu-runner/run.mjs` for a working example.
 //!
 //! `smoke_run` returns the post-union triangle count (positive integer);
 //! a zero or negative value means something is broken.
@@ -22,7 +22,7 @@
 
 #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
 mod wasm32_uu {
-    use manifold_csg::Manifold;
+    use manifold3d::Manifold;
 
     /// Returns the post-union triangle count for two unit cubes offset by
     /// (0.5, 0.5, 0.5). Exercises construction, transform, and the boolean
@@ -54,8 +54,8 @@ fn main() {
         "wasm32_uu_smoke is the wasm32-unknown-unknown smoke test.\n\
          Build it via:\n  \
          cargo build --example wasm32_uu_smoke --target wasm32-unknown-unknown \
-         -p manifold-csg --no-default-features --features unstable-wasm-uu\n\
+         -p manifold3d --no-default-features --features unstable-wasm-uu\n\
          Then run via the Node script at \
-         crates/manifold-csg/wasm32-uu-runner/run.mjs."
+         crates/manifold3d/wasm32-uu-runner/run.mjs."
     );
 }

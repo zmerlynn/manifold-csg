@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Compare the sys crate's FFI with manifold's C header, type by type.
 
-The declarations in crates/manifold-csg-sys/src/lib.rs are written by hand
+The declarations in crates/manifold3d-sys/src/lib.rs are written by hand
 and never see manifoldc.h, and check-api-coverage.py only compares function
 names, so a same-name upstream change (a retyped parameter, a changed
 callback, a new struct field) would compile on our side and break at

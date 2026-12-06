@@ -92,7 +92,7 @@ fn cmake_launcher_args() -> Vec<String> {
             return Vec::new();
         }
         println!(
-            "cargo:warning=manifold-csg-sys: routing C/C++ compiles through sccache. \
+            "cargo:warning=manifold3d-sys: routing C/C++ compiles through sccache. \
              Set MANIFOLD_CSG_NO_SCCACHE=1 to disable."
         );
         vec![
@@ -145,7 +145,7 @@ fn try_external_lib(target_env: &str, target_os: &str, target_vendor: &str) -> b
             // Surface a likely mistake: KIND only takes effect alongside DIR.
             if env::var("MANIFOLD_CSG_LIB_KIND").is_ok_and(|v| !v.trim().is_empty()) {
                 println!(
-                    "cargo:warning=manifold-csg-sys: MANIFOLD_CSG_LIB_KIND is set but \
+                    "cargo:warning=manifold3d-sys: MANIFOLD_CSG_LIB_KIND is set but \
                      MANIFOLD_CSG_LIB_DIR is not - ignoring it and building from source."
                 );
             }
@@ -202,7 +202,7 @@ fn try_external_lib(target_env: &str, target_os: &str, target_vendor: &str) -> b
                     // built without it. Warn (so a later `-ltbb` failure is
                     // explained) and emit the default name as a best effort.
                     println!(
-                        "cargo:warning=manifold-csg-sys: parallel feature is on with \
+                        "cargo:warning=manifold3d-sys: parallel feature is on with \
                          MANIFOLD_CSG_LIB_KIND=static, but no tbb/tbb12/tbb12_static archive \
                          was found in {lib_dir}; linking will use -ltbb and may fail. If your \
                          static manifold bundles TBB or was built without it, ignore this."
@@ -224,14 +224,14 @@ fn try_external_lib(target_env: &str, target_os: &str, target_vendor: &str) -> b
     }
 
     println!(
-        "cargo:warning=manifold-csg-sys: linking external manifold from \
+        "cargo:warning=manifold3d-sys: linking external manifold from \
          MANIFOLD_CSG_LIB_DIR={lib_dir} (kind={kind}); skipping clone + cmake. \
          You are responsible for matching the pinned upstream version (see \
          MANIFOLD_VERSION) and build flags (C bindings)."
     );
     if kind == "dylib" {
         println!(
-            "cargo:warning=manifold-csg-sys: kind=dylib links at build time only; the lib \
+            "cargo:warning=manifold3d-sys: kind=dylib links at build time only; the lib \
              dir must also be on the runtime search path (rpath or LD_LIBRARY_PATH) or the \
              final binary fails to load libmanifold at startup. Nix buildInputs sets rpath \
              automatically."

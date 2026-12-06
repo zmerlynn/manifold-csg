@@ -4,7 +4,7 @@
 //! These are primarily used for constructing [`Manifold`](crate::Manifold)
 //! objects and extracting mesh data from them.
 
-use manifold_csg_sys::*;
+use manifold3d_sys::*;
 
 use crate::owned;
 
@@ -71,7 +71,7 @@ impl<'a> MeshGLOptions<'a> {
     /// wrong length as [`ManifoldError::TransformWrongLength`] on the
     /// resulting manifold's status.
     ///
-    /// [`ManifoldError::TransformWrongLength`]: manifold_csg_sys::ManifoldError::TransformWrongLength
+    /// [`ManifoldError::TransformWrongLength`]: manifold3d_sys::ManifoldError::TransformWrongLength
     #[must_use]
     pub const fn run_transform(mut self, run_transform: &'a [f32]) -> Self {
         self.run_transform = Some(run_transform);
@@ -158,7 +158,7 @@ impl<'a> MeshGL64Options<'a> {
     /// wrong length as [`ManifoldError::TransformWrongLength`] on the
     /// resulting manifold's status.
     ///
-    /// [`ManifoldError::TransformWrongLength`]: manifold_csg_sys::ManifoldError::TransformWrongLength
+    /// [`ManifoldError::TransformWrongLength`]: manifold3d_sys::ManifoldError::TransformWrongLength
     #[must_use]
     pub const fn run_transform(mut self, run_transform: &'a [f64]) -> Self {
         self.run_transform = Some(run_transform);

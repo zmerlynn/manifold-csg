@@ -8,7 +8,7 @@
 //! [`CrossSection::circle`](crate::CrossSection::circle) and
 //! [`CrossSection::offset`](crate::CrossSection::offset)).
 
-use manifold_csg_sys::*;
+use manifold3d_sys::*;
 
 /// How finely circles are tessellated.
 ///

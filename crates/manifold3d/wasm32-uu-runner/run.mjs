@@ -1,4 +1,4 @@
-// crates/manifold-csg/wasm32-uu-runner/run.mjs
+// crates/manifold3d/wasm32-uu-runner/run.mjs
 //
 // Loads the wasm32-unknown-unknown smoke example and invokes its
 // exported `smoke_run`. Asserts a positive triangle count. The exact
@@ -10,8 +10,8 @@
 //
 // Usage:
 //   cargo build --example wasm32_uu_smoke --target wasm32-unknown-unknown \
-//       -p manifold-csg --no-default-features
-//   node crates/manifold-csg/wasm32-uu-runner/run.mjs \
+//       -p manifold3d --no-default-features
+//   node crates/manifold3d/wasm32-uu-runner/run.mjs \
 //       target/wasm32-unknown-unknown/debug/examples/wasm32_uu_smoke.wasm
 
 import fs from 'node:fs';

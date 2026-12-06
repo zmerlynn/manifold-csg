@@ -1,6 +1,6 @@
 # manifold-csg-playground
 
-Interactive in-browser demo of `manifold-csg` booleans:
+Interactive in-browser demo of `manifold3d` booleans:
 
 - Pick two primitives (cube / sphere / cylinder) for slots A and B.
 - Move/rotate/scale either slot with three.js `TransformControls` gizmos.

@@ -3,7 +3,7 @@
 # manifold-csg. Run from the repo root and attach the output to a bug
 # report:
 #
-#   bash crates/manifold-csg-sys/wasm32-uu/diagnose.sh > bugreport.txt 2>&1
+#   bash crates/manifold3d-sys/wasm32-uu/diagnose.sh > bugreport.txt 2>&1
 #
 # Read-only and idempotent. Sections mirror the LLVM probe ladder in
 # build.rs (find_llvm / candidate_llvm_bin_dirs) so the report says what
@@ -182,17 +182,17 @@ printf -- '\n--- ~/.cargo/config.toml ---\n'
 dump_file "$HOME/.cargo/config.toml"
 
 section "Cached build state"
-# Walk target/ for the most recent manifold-csg-sys build dir and
+# Walk target/ for the most recent manifold3d-sys build dir and
 # report on the cached wasm-cxx-shim / Clipper2 / manifold artifacts
 # that build.rs leaves there. Useful for diagnosing stale-cache issues
 # and for confirming what the build was configured against.
 shopt -s nullglob
 build_dirs=()
-for d in target/*/build/manifold-csg-sys-*/out target/wasm32-unknown-unknown/*/build/manifold-csg-sys-*/out; do
+for d in target/*/build/manifold3d-sys-*/out target/wasm32-unknown-unknown/*/build/manifold3d-sys-*/out; do
     [ -d "$d" ] && build_dirs+=("$d")
 done
 if [ "${#build_dirs[@]}" -eq 0 ]; then
-    printf '(no manifold-csg-sys build dirs under target/ — nothing cached yet)\n'
+    printf '(no manifold3d-sys build dirs under target/ — nothing cached yet)\n'
 else
     # Pick the most recently modified one. `ls -td` is portable enough.
     out_dir=$(ls -td "${build_dirs[@]}" 2>/dev/null | head -1)

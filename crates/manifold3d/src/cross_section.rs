@@ -5,7 +5,7 @@
 //! [`Manifold::extrude`](crate::Manifold::extrude).
 
 use crate::owned;
-use manifold_csg_sys::*;
+use manifold3d_sys::*;
 use std::ops;
 use std::sync::Mutex;
 
@@ -98,7 +98,7 @@ impl FillRule {
 /// # Example
 ///
 /// ```
-/// use manifold_csg::{Manifold, CrossSection, JoinType};
+/// use manifold3d::{Manifold, CrossSection, JoinType};
 ///
 /// let section = CrossSection::square(10.0, 10.0, true);
 /// let expanded = section.offset(2.0, JoinType::Round, 2.0, 16);

@@ -2,7 +2,7 @@
 
 use std::sync::Mutex;
 
-use manifold_csg_sys::ManifoldOpType;
+use manifold3d_sys::ManifoldOpType;
 
 /// Errors from manifold3d operations.
 #[non_exhaustive]
@@ -11,14 +11,14 @@ pub enum CsgError {
     /// An error status from manifold3d. The message is upstream's text for
     /// the code, the same in every binding. Match the code, not the text.
     #[error("manifold3d status {0:?}: {msg}", msg = status_message(*.0))]
-    ManifoldStatus(manifold_csg_sys::ManifoldError),
+    ManifoldStatus(manifold3d_sys::ManifoldError),
 
     #[error("invalid input: {0}")]
     InvalidInput(String),
 }
 
 impl CsgError {
-    pub(crate) fn from_status(status: manifold_csg_sys::ManifoldError) -> Result<(), Self> {
+    pub(crate) fn from_status(status: manifold3d_sys::ManifoldError) -> Result<(), Self> {
         if status.is_ok() {
             Ok(())
         } else {
@@ -50,10 +50,10 @@ impl OpType {
 }
 
 /// Upstream's English description of `status`.
-fn status_message(status: manifold_csg_sys::ManifoldError) -> String {
+fn status_message(status: manifold3d_sys::ManifoldError) -> String {
     // SAFETY: manifold_error_string takes any value and returns a pointer to
     // a static, NUL-terminated string.
-    let ptr = unsafe { manifold_csg_sys::manifold_error_string(status) };
+    let ptr = unsafe { manifold3d_sys::manifold_error_string(status) };
     if ptr.is_null() {
         return String::new();
     }

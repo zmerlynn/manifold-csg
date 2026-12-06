@@ -1,6 +1,6 @@
 [package]
 name = "manifold-csg"
-description = "Safe Rust bindings to manifold3d - f64-precision CSG booleans, 2D cross-sections, extrusion, SDF, and OBJ I/O with Send safety and automatic memory management"
+description = "Safe Rust bindings to manifold3d (facade crate - re-exports manifold3d)"
 version.workspace = true
 # next carries the manifold 4.0 port and must not publish. See
 # docs/next-branch.md, "Publish guard".
@@ -9,28 +9,18 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-readme = "../../README.md"
+readme = "README.md"
 keywords = ["csg", "geometry", "mesh", "manifold", "3d"]
 categories = ["algorithms", "mathematics"]
-build = "build.rs"
 
 [features]
 default = ["parallel"]
-parallel = ["manifold-csg-sys/parallel"]
-nalgebra = ["dep:nalgebra"]
-# Forwarding of the sys-crate's wasm32-unknown-unknown opt-in. See the
-# "Browser without Emscripten" section of the README.
-unstable-wasm-uu = ["manifold-csg-sys/unstable-wasm-uu"]
+parallel = ["manifold3d/parallel"]
+nalgebra = ["manifold3d/nalgebra"]
+unstable-wasm-uu = ["manifold3d/unstable-wasm-uu"]
 
 [dependencies]
-manifold-csg-sys = { path = "../manifold-csg-sys", version = "3.99.100-dev", default-features = false }
-thiserror = "2"
-log = "0.4"
-nalgebra = { version = "0.35", optional = true }
-
-[dev-dependencies]
-approx = "0.5"
-nalgebra = "0.35"
+manifold3d = { path = "../manifold3d", version = "=0.5.0-dev", default-features = false }
 
 [package.metadata.docs.rs]
 features = ["nalgebra", "parallel"]

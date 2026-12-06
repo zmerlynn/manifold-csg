@@ -11,7 +11,7 @@
 //! # Example
 //!
 //! ```
-//! use manifold_csg::Manifold;
+//! use manifold3d::Manifold;
 //!
 //! let cube = Manifold::cube(10.0, 10.0, 10.0, true);
 //! let hole = Manifold::cylinder(20.0, 3.0, 3.0, 32, false).translate(0.0, 0.0, -10.0);
@@ -20,7 +20,7 @@
 //! ```
 
 use crate::owned;
-use manifold_csg_sys::*;
+use manifold3d_sys::*;
 use std::ops;
 use std::sync::Mutex;
 
@@ -89,7 +89,7 @@ impl Manifold {
     /// The finest relative precision a manifold can have, `1e-12`. A
     /// manifold built from a [`MeshGL64`] gets it. See
     /// [`precision`](Self::precision).
-    pub const MIN_RELATIVE_PRECISION: f64 = manifold_csg_sys::MANIFOLD_MIN_RELATIVE_PRECISION;
+    pub const MIN_RELATIVE_PRECISION: f64 = manifold3d_sys::MANIFOLD_MIN_RELATIVE_PRECISION;
 
     /// Take ownership of a manifold handle a `manifold_*` call just returned.
     ///
@@ -1042,11 +1042,11 @@ impl Manifold {
     /// [`Manifold::with_context`] first:
     ///
     /// ```no_run
-    /// # use manifold_csg::{ExecutionContext, Manifold};
+    /// # use manifold3d::{ExecutionContext, Manifold};
     /// # let manifold = Manifold::cube(1.0, 1.0, 1.0, true);
     /// let ctx = ExecutionContext::new();
     /// manifold.with_context(&ctx).status()?;
-    /// # Ok::<(), manifold_csg::CsgError>(())
+    /// # Ok::<(), manifold3d::CsgError>(())
     /// ```
     pub fn status(&self) -> Result<(), CsgError> {
         CsgError::from_status(self.raw_status())
@@ -1057,7 +1057,7 @@ impl Manifold {
     ///
     /// Prefer [`status`](Self::status) when you only need success/failure.
     #[must_use]
-    pub fn raw_status(&self) -> manifold_csg_sys::ManifoldError {
+    pub fn raw_status(&self) -> manifold3d_sys::ManifoldError {
         // SAFETY: self.ptr is a valid handle.
         unsafe { manifold_status(self.ptr) }
     }
@@ -1077,7 +1077,7 @@ impl Manifold {
     /// runs:
     ///
     /// ```no_run
-    /// # use manifold_csg::{ExecutionContext, Manifold};
+    /// # use manifold3d::{ExecutionContext, Manifold};
     /// // Build a deferred CSG tree whose eager evaluation will need to
     /// // consult the attached context, then attach + drop ctx + eval.
     /// let tree = &Manifold::cube(1.0, 1.0, 1.0, true)
@@ -1089,7 +1089,7 @@ impl Manifold {
     ///     // via shared_ptr, so the eager op below is safe.
     /// };
     /// attached.status()?;
-    /// # Ok::<(), manifold_csg::CsgError>(())
+    /// # Ok::<(), manifold3d::CsgError>(())
     /// ```
     #[must_use]
     pub fn with_context(&self, ctx: &crate::ExecutionContext) -> Self {
@@ -1247,7 +1247,7 @@ impl Manifold {
     /// of the result. `self` is not changed, since the slice belongs to a
     /// copy. For an errored manifold the closure is not called and the
     /// result keeps the error. A non-finite position gives an empty result
-    /// with [`NonFiniteVertex`](manifold_csg_sys::ManifoldError::NonFiniteVertex).
+    /// with [`NonFiniteVertex`](manifold3d_sys::ManifoldError::NonFiniteVertex).
     ///
     /// This crosses the FFI boundary once instead of once per vertex, and
     /// lets the closure see every vertex together.
@@ -1872,7 +1872,7 @@ pub fn reserve_ids(n: u32) -> u32 {
 pub fn manifold_version() -> [i32; 3] {
     let mut version: [std::ffi::c_int; 3] = [0; 3];
     // SAFETY: version has room for the 3 ints the call writes.
-    unsafe { manifold_csg_sys::manifold_version(version.as_mut_ptr()) };
+    unsafe { manifold3d_sys::manifold_version(version.as_mut_ptr()) };
     version
 }
 

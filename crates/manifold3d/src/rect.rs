@@ -1,7 +1,7 @@
 //! 2D axis-aligned bounding rectangle wrapping `ManifoldRect`.
 
 use crate::owned;
-use manifold_csg_sys::*;
+use manifold3d_sys::*;
 
 /// A 2D axis-aligned bounding rectangle.
 ///
