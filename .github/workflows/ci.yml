@@ -40,7 +40,7 @@ jobs:
       # undocumented and the Summary reporting 208 against 290), and a function
       # upstream added that we never bound (which hid meshgl backside/has_normals
       # for four releases). The second check fetches the pinned manifoldc.h, so
-      # this job needs network; MANIFOLD_CSG_HEADER overrides it with a local file.
+      # this job needs network; MANIFOLD3D_HEADER overrides it with a local file.
       - run: python3 scripts/check-api-coverage.py
       # The name check above cannot see a same-name change (a retyped
       # parameter, a changed callback, a new struct field), which would compile
