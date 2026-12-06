@@ -14,10 +14,13 @@ must say `publish = false` everywhere (or be gone).
   next release.
 - `3.5` also keeps to the 3.5.x line: the sys pair is 3.5.x and the safe
   pair 0.4.x.
-- On every branch, each dependency between the four (a facade on its
-  canonical crate, the safe crate on its sys crate) must name exactly the
-  version of the crate it points at, `=` or not. Otherwise a publish could
-  ship a facade pinned to a version that does not exist.
+- On every branch, each dependency between the four must match the crate it
+  points at. A facade on its canonical crate (sys on sys, safe on safe)
+  must be an exact `=<version>` pin, so the two ship in lockstep. The safe
+  crate on the sys crate must be `~<version>` (what the 4.x line uses,
+  since upstream minors can break the C API) or `=<version>`. A bare
+  `<version>` means any later minor, so only the 3.x line may use it. Otherwise a publish could ship a pin to a
+  version that does not exist, or a facade that drifts from its canonical.
 
 The freeze before the upstream cutover makes the four unpublishable on
 `main` again. That PR changes this script too. See
@@ -51,6 +54,82 @@ LINE_35 = {"sys": "3.5.", "safe": "0.4."}
 def load(path):
     with open(path, "rb") as f:
         return tomllib.load(f)
+
+
+# Each crate's partner under the other name.
+PARTNER = {
+    "manifold3d-sys": "manifold-csg-sys",
+    "manifold-csg-sys": "manifold3d-sys",
+    "manifold3d": "manifold-csg",
+    "manifold-csg": "manifold3d",
+}
+
+
+def internal_deps(manifest, versions):
+    """{target crate: requirement} for dependencies on the other three."""
+    deps = {}
+    for key, spec in manifest.get("dependencies", {}).items():
+        # `dep = "1.0"` is a bare requirement, and `alias = { package =
+        # "dep", ... }` renames one. Neither may slip past the check.
+        if isinstance(spec, str):
+            dep, req = key, spec
+        else:
+            dep, req = spec.get("package", key), spec.get("version")
+        if dep in versions:
+            deps[dep] = req
+    return deps
+
+
+def check_edges(manifests, versions):
+    """The three dependencies between the four, in either naming layout.
+
+    The canonical sys crate is the one with `links`. Its partner is the sys
+    facade, the safe crate named like it is the canonical safe crate, and
+    that one's partner the safe facade. Exactly these edges may exist:
+    sys facade -> canonical sys and safe facade -> canonical safe, each an
+    exact `=<version>`, and canonical safe -> canonical sys, which must be
+    `~<version>` or `=<version>`. `~` keeps it below the next upstream minor,
+    which can break the C API, and at or above the declarations it was built
+    against. A bare version means `^`, any later minor, so only the 3.x line,
+    which predates the bound, may use it.
+    """
+    with_links = [n for n in SYS if manifests[n]["package"].get("links")]
+    if len(with_links) != 1:
+        return [f"exactly one sys crate must have `links`, found {with_links}"]
+    canon_sys = with_links[0]
+    canon_safe = "manifold3d" if canon_sys == "manifold3d-sys" else "manifold-csg"
+    expected = {
+        PARTNER[canon_sys]: (canon_sys, "exact"),
+        PARTNER[canon_safe]: (canon_safe, "exact"),
+        canon_safe: (canon_sys, "sys"),
+        canon_sys: None,
+    }
+    problems = []
+    for name in CRATES:
+        deps = internal_deps(manifests[name], versions)
+        want = expected[name]
+        if want is None:
+            for dep in deps:
+                problems.append(f"{name}: must not depend on {dep}")
+            continue
+        target, kind = want
+        for dep in deps:
+            if dep != target:
+                problems.append(f"{name}: depends on {dep}, expected only {target}")
+        if target not in deps:
+            problems.append(f"{name}: has no dependency on {target}")
+            continue
+        req, version = deps[target], versions[target]
+        if kind == "exact":
+            ok = req == f"={version}"
+        else:
+            legacy = version.split(".", 1)[0] == "3"
+            ok = req in (f"~{version}", f"={version}") or (legacy and req == version)
+        if not ok:
+            problems.append(
+                f"{name}: depends on {target} {req!r}, which does not match {target} {version}"
+            )
+    return problems
 
 
 def blocked(package):
@@ -95,15 +174,7 @@ def main():
             if not version.startswith(line):
                 problems.append(f"{name}: {version} is not on the {line}x line that 3.5 publishes")
 
-    for name in CRATES:
-        for dep, spec in manifests[name].get("dependencies", {}).items():
-            if dep not in versions or not isinstance(spec, dict):
-                continue
-            req = spec.get("version")
-            if req is None or req.removeprefix("=") != versions[dep]:
-                problems.append(
-                    f"{name}: depends on {dep} {req!r}, but {dep} is {versions[dep]}"
-                )
+    problems += check_edges(manifests, versions)
 
     for name in DEPRECATED:
         path = ROOT / "crates" / name / "Cargo.toml"
