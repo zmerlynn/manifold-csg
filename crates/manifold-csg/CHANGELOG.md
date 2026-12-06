@@ -12,30 +12,51 @@ but change output, so the compiler will not catch them for you.
 Tracks upstream manifold master on its way to 4.0. Not published yet. See the
 [migration guide](https://github.com/zmerlynn/manifold-csg/blob/main/MIGRATION_0.4.2_TO_0.5.0.md).
 
+### Removed or changed API (fails to compile)
+
+- Gone, because upstream removed them:
+  - `FillRule::Negative`. Reverse the contours and use
+    `FillRule::Positive` for the same result. `EvenOdd`, `NonZero` and
+    `Positive` work as before.
+  - `CrossSection::compose`. For disjoint pieces,
+    `CrossSection::batch_union` gives the same result.
+  - `Manifold::compose`. Use `batch_union`.
+  - `Manifold::smooth_f32`, `smooth_f64`, `smooth_f64_with_context` and
+    `smooth_out`. Use `smooth_by_normals`, or supply tangents through
+    `MeshGL`.
+  - `Manifold::set_tolerance` / `get_tolerance` (see `with_precision`
+    under New), and `MeshGL::tolerance` / `MeshGL64::tolerance`.
+- Gone, as 3.x leftovers: `Rect2` and `CrossSection::bounds_rect2` (use
+  `bounds`, which returns a `Rect`), and `MeshGL::new_with_tangents` /
+  `MeshGL64::new_with_tangents` (use `new_with_options` with
+  `MeshGLOptions::new().halfedge_tangents(..)`, or `MeshGL64Options` for
+  `MeshGL64`).
+- Circular quality is per call. `sphere`, `cylinder`, `revolve`,
+  `CrossSection::circle` and `offset` take `impl Into<CircularQuality>`, so
+  a plain segment count still compiles. The global setters
+  (`set_circular_segments`, `set_min_circular_angle`,
+  `set_min_circular_edge_length`, `reset_to_circular_defaults`) and
+  `get_circular_segments` are gone. Use `CircularQuality::segments_for`.
+- `calculate_normals` and `smooth_by_normals` lost their property index.
+  The `to_mesh*_with_normals` and `to_meshgl*_with_normals` getters are
+  gone. Call `calculate_normals`, then the plain getter. A mesh that
+  brings its own normals marks them with bit 1 of `run_flags` instead, so
+  transforms rotate them.
+- `Manifold::as_original` takes an `id`. Pass `-1` for the old behavior
+  (a new unique ID), or `0` to match all default manifolds.
+- `MeshGL::merge` / `MeshGL64::merge` take a `tolerance`. Pass `0.0` for
+  the old behavior (the bounding-box baseline).
 - `RayHit` has a new `crossing` field (`+1` entering the solid, `-1`
   leaving) and is now `#[non_exhaustive]`, so code that built a `RayHit`
   with a struct literal no longer compiles. Results only ever come from
   `Manifold::ray_cast`.
-- `FillRule::Negative` is gone, because upstream dropped it. Reverse the
-  contours and use `FillRule::Positive` for the same result. `EvenOdd`,
-  `NonZero` and `Positive` work as before.
-- `CrossSection::compose` is gone, because upstream dropped it. For
-  disjoint pieces, `CrossSection::batch_union` gives the same result.
-- `Manifold::as_original` takes an `id`. Pass `-1` for the old behavior
-  (a new unique ID), or `0` to match all default manifolds.
-- Gone, because upstream removed them: `Manifold::smooth_f32`,
-  `smooth_f64`, `smooth_f64_with_context` and `smooth_out` (use
-  `smooth_by_normals`, or supply tangents through `MeshGL`), and
-  `Manifold::set_tolerance` / `get_tolerance` (see `with_precision`
-  below), and `MeshGL::tolerance` / `MeshGL64::tolerance`.
-- `MeshGL::merge` / `MeshGL64::merge` take a `tolerance`. Pass `0.0` for
-  the old behavior (the bounding-box baseline).
-- New: `Manifold::winding_number` and `manifold_version`.
-- Relative precision is per manifold. `Manifold::with_precision` sets it
-  for later operations, `Manifold::precision` reads it, and
-  `Manifold::MIN_RELATIVE_PRECISION` (`1e-12`) is the floor.
-- **Behavioral:** a manifold built from a `MeshGL64` (including
-  `from_mesh_f64`) gets `1e-12`, as before. One built from a `MeshGL`
+
+### Behavioral (compiles, output changes)
+
+Precision and tolerance:
+
+- A manifold built from a `MeshGL64` (including `from_mesh_f64`) gets
+  `1e-12` relative precision, as before. One built from a `MeshGL`
   (`from_mesh_f32`) and every built shape (`cube`, `sphere`, `extrude`,
   `revolve`, ...) get `f32::EPSILON` (about `1.2e-7`). A boolean uses the
   smallest precision of its non-empty inputs (3.x used the largest
@@ -43,106 +64,108 @@ Tracks upstream manifold master on its way to 4.0. Not published yet. See the
   precision as coplanar and can give fewer triangles. Call
   `.with_precision(Manifold::MIN_RELATIVE_PRECISION)` on one input to keep
   the old result.
-- **Behavioral:** `extrude` and `revolve` of an empty profile, and
-  `trim_by_plane` of an empty manifold, give an empty manifold with no
-  error instead of `InvalidConstruction` or `NonFiniteVertex`. Check
-  `is_empty()`.
-- **Behavioral:** building a manifold from a mesh keeps degenerate
-  triangles and redundant coplanar vertices. Call the new
-  `Manifold::remove_degenerates` to clean them as 0.4 did.
-- **Behavioral:** these used to be clamped or ignored and now give
-  `InvalidConstruction`: a negative `scale_x` / `scale_y` in
-  `extrude_with_options` (it was clamped to 0), a zero or non-finite
-  `mirror` normal (it gave an empty manifold), a zero or non-finite plane
-  in `split_by_plane` / `trim_by_plane`. A non-finite point in `hull_pts`
-  gives `NonFiniteVertex`.
-- **Behavioral:** `CrossSection::simplify` re-applies the fill rule when it
-  removes vertices, so a coarse simplify no longer leaves self-overlapping
+- `CrossSection::simplify` raises every tolerance to a floor that scales
+  with the largest absolute coordinate, so `simplify(0.0)` no longer
+  removes nothing, and large geometry loses more near-collinear vertices.
+  `1e-6`, the 3.x default, gives the 3.x result only where the floor is
+  smaller (coordinates below about `5e5`). The parameter is renamed
+  `tolerance`, matching the C API.
+- `CrossSection::simplify` re-applies the fill rule when it removes
+  vertices, so a coarse simplify no longer leaves self-overlapping
   contours.
-- **Behavioral:** `CrossSection::simplify` raises every tolerance to a
-  floor that scales with the largest absolute coordinate, so
-  `simplify(0.0)` no longer removes nothing, and large geometry loses
-  more near-collinear vertices. `1e-6`, the 3.x default, gives the 3.x
-  result only where the floor is smaller (coordinates below about
-  `5e5`). The parameter is renamed `tolerance`, matching the C API.
-- **Behavioral:** `Manifold::decompose` keeps an enclosed void with the
-  shell around it, so a hollow solid is one piece. 3.x returned the void
-  as a separate, inside-out manifold.
-- **Behavioral:** `CrossSection` uses manifold's own 2D engine instead of
-  Clipper2. Areas match, but vertex order and count can differ.
-- **Behavioral:** a sphere's segment count rounds up to a multiple of 4.
-  A count set with 0.4's `set_circular_segments` rounded down for
-  spheres, so moving it to a per-call count can add segments: 10 gave 8
-  and now gives 12.
-- Gone, as 3.x leftovers: `Rect2` and `CrossSection::bounds_rect2` (use
-  `bounds`, which returns a `Rect`), and `MeshGL::new_with_tangents` /
-  `MeshGL64::new_with_tangents` (use `new_with_options` with
-  `MeshGLOptions::new().halfedge_tangents(..)`, or `MeshGL64Options` for
-  `MeshGL64`).
-- Raw sys: `manifold_meshgl_options_init` and
-  `manifold_meshgl64_options_init`, `const fn` versions of the
-  `static inline` helpers in `types.h`, which have no symbol to link.
-- **Behavioral:** `to_obj` writes coordinates in scientific notation with
-  16 digits after the decimal point, and an empty manifold's header says
-  `epsilon = -1`.
-- **Behavioral:** an `ExecutionContext` reused for a call that evaluates no
-  booleans (a query on an already evaluated manifold) keeps the progress of
-  its last evaluation. It used to reset. A new context reads `1.0`.
-- Upstream kernel fixes change output for some inputs: `calculate_curvature`
-  (finite for nearly collinear edges, obtuse dihedral angles kept),
-  `CrossSection::offset` with `Miter` / `Square` joins and very short edges,
-  `cylinder` with an extreme taper ratio, `CrossSection::mirror` with a tiny
-  or huge normal, `hull` / `hull_pts` on near-coplanar points, `min_gap` at
-  large or small model scales, and boolean triangle orientation cleanup.
-- New: `Manifold::warp_batch` and `CrossSection::warp_batch`, which call
-  the closure once with every vertex instead of once per vertex.
+- `Manifold::simplify` uses upstream's new decimation, so the same
+  tolerance keeps a different set of vertices, usually fewer. Surfaces
+  still move by less than the tolerance.
+
+Segment counts:
+
+- A sphere's segment count rounds up to a multiple of 4. A count set with
+  0.4's `set_circular_segments` rounded down for spheres, so moving it to
+  a per-call count can add segments: 10 gave 8 and now gives 12.
+- A segment count passed to a partial `revolve` is now a full-circle
+  count, so the sweep gets that fraction of it, rounded up. It used to be
+  the number of divisions across the arc: `revolve(&cs, 16, 90.0)` built
+  16 divisions and now builds 4. Use `CircularQuality::for_divisions` for
+  the old meaning. Partial revolves at the default quality now round their
+  division count up instead of down.
+
+Mesh layout and IDs:
+
+- Normals always go in MeshGL property channels 3-5, right after
+  position. The old index counted from after position, so the common
+  `calculate_normals(3, ..)` put them in channels 6-8. Only an old index
+  of 0 matches the new layout.
+- Primitives (`cube`, `sphere`, ...) now start with original ID 0 instead
+  of a unique one, so after a boolean their faces share a run and can
+  merge. Call `as_original(-1)` on an input to keep it in its own run.
+- `MeshGL::face_id` / `MeshGL64::face_id` are empty unless the input
+  carried face IDs. Upstream no longer fills them from its coplanar-face
+  calculation.
+- `RayHit::face_id` is now a `u32` input face ID (as in
+  `MeshGL::face_id`), not an internal triangle index, and the new
+  `RayHit::original_id` names the input mesh. Both are 0 for an untracked
+  primitive.
+- Building a manifold from a mesh keeps degenerate triangles and redundant
+  coplanar vertices. Call the new `Manifold::remove_degenerates` to clean
+  them as 0.4 did.
+- `Manifold::decompose` keeps an enclosed void with the shell around it,
+  so a hollow solid is one piece. 3.x returned the void as a separate,
+  inside-out manifold.
+- `CrossSection` uses manifold's own 2D engine instead of Clipper2. Areas
+  match, but vertex order and count can differ.
+
+Errors and empty results:
+
+- `extrude` and `revolve` of an empty profile, and `trim_by_plane` of an
+  empty manifold, give an empty manifold with no error instead of
+  `InvalidConstruction` or `NonFiniteVertex`. Check `is_empty()`.
+- These used to be clamped or ignored and now give `InvalidConstruction`:
+  a negative `scale_x` / `scale_y` in `extrude_with_options` (it was
+  clamped to 0), a zero or non-finite `mirror` normal (it gave an empty
+  manifold), a zero or non-finite plane in `split_by_plane` /
+  `trim_by_plane`. A non-finite point in `hull_pts` gives
+  `NonFiniteVertex`.
+- `Manifold::revolve` treats a zero or non-finite angle as invalid input,
+  so `status()` returns an error where it used to return an empty
+  manifold. It revolves the other way for a negative angle, and handles
+  small angles that used to give an empty result.
 - `CsgError`'s message for a manifold3d status now includes upstream's
   text for the code, for example
   `manifold3d status NotManifold: Not manifold`. Match the code, not the
   text.
-- **Behavioral:** primitives (`cube`, `sphere`, ...) now start with
-  original ID 0 instead of a unique one, so after a boolean their faces
-  share a run and can merge. Call `as_original(-1)` on an input to keep
-  it in its own run.
-- `Manifold::compose` is gone, because upstream removed it. Use
-  `batch_union`.
-- Circular quality is per call. `sphere`, `cylinder`, `revolve`,
-  `CrossSection::circle` and `offset` take `impl Into<CircularQuality>`, so
-  a plain segment count still compiles. The global setters
-  (`set_circular_segments`, `set_min_circular_angle`,
-  `set_min_circular_edge_length`, `reset_to_circular_defaults`) and
-  `get_circular_segments` are gone. Use `CircularQuality::segments_for`.
-- **Behavioral:** a segment count passed to a partial `revolve` is now a
-  full-circle count, so the sweep gets that fraction of it, rounded up.
-  It used to be the number of divisions across the arc:
-  `revolve(&cs, 16, 90.0)` built 16 divisions and now builds 4. Use
-  `CircularQuality::for_divisions` for the old meaning. Partial revolves at
-  the default quality now round their division count up instead of down.
-- `calculate_normals` and `smooth_by_normals` lost their property index.
-  The `to_mesh*_with_normals` and `to_meshgl*_with_normals` getters are
-  gone. Call `calculate_normals`, then the plain getter. A mesh that
-  brings its own normals marks them with bit 1 of `run_flags` instead, so
-  transforms rotate them.
-- **Behavioral:** normals always go in MeshGL property channels 3-5, right
-  after position. The old index counted from after position, so the common
-  `calculate_normals(3, ..)` put them in channels 6-8. Only an old index of
-  0 matches the new layout.
-- New: `CircularQuality`, and the `run_transform`, `run_flags` and `face_id`
+
+Other:
+
+- `to_obj` writes coordinates in scientific notation with 16 digits after
+  the decimal point, and an empty manifold's header says `epsilon = -1`.
+- An `ExecutionContext` reused for a call that evaluates no booleans (a
+  query on an already evaluated manifold) keeps the progress of its last
+  evaluation. It used to reset. A new context reads `1.0`.
+- Upstream kernel fixes change output for some inputs:
+  `calculate_curvature` (finite for nearly collinear edges, obtuse
+  dihedral angles kept), `CrossSection::offset` with `Miter` / `Square`
+  joins and very short edges, `cylinder` with an extreme taper ratio,
+  `CrossSection::mirror` with a tiny or huge normal, `hull` / `hull_pts`
+  on near-coplanar points, `min_gap` at large or small model scales, and
+  boolean triangle orientation cleanup.
+
+### New
+
+- Relative precision is per manifold. `Manifold::with_precision` sets it
+  for later operations, `Manifold::precision` reads it, and
+  `Manifold::MIN_RELATIVE_PRECISION` (`1e-12`) is the floor.
+- `CircularQuality`, and the `run_transform`, `run_flags` and `face_id`
   builders on `MeshGLOptions` / `MeshGL64Options`.
-- **Behavioral:** `RayHit::face_id` is now a `u32` input face ID (as in
-  `MeshGL::face_id`), not an internal triangle index, and the new
-  `RayHit::original_id` names the input mesh. Both are 0 for an untracked
-  primitive.
-- **Behavioral:** `Manifold::simplify` uses upstream's new decimation, so
-  the same tolerance keeps a different set of vertices, usually fewer.
-  Surfaces still move by less than the tolerance.
-- **Behavioral:** `Manifold::revolve` treats a zero or non-finite angle as
-  invalid input (`status()` returns an error; it used to return an empty
-  manifold), revolves the other way for a negative angle, and handles
-  small angles that used to give an empty result.
-- **Behavioral:** `MeshGL::face_id` / `MeshGL64::face_id` are empty
-  unless the input carried face IDs. Upstream no longer fills them from
-  its coplanar-face calculation.
+- `Manifold::warp_batch` and `CrossSection::warp_batch`, which call the
+  closure once with every vertex instead of once per vertex.
+- `Manifold::winding_number`, `Manifold::remove_degenerates` and
+  `manifold_version`.
+
+### Raw sys
+
+- `manifold_meshgl_options_init` and `manifold_meshgl64_options_init`,
+  `const fn` versions of the `static inline` helpers in `types.h`, which
+  have no symbol to link.
 
 ## 0.4.2
 
