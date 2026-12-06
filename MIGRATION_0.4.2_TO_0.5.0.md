@@ -40,6 +40,17 @@ script, depend on `manifold3d-sys` directly. Cargo sets that variable only for
 direct dependents of the crate with `links = "manifold"`, and the
 `manifold-csg-sys` facade has none.
 
+## Build env vars are renamed
+
+| Before | Now |
+|---|---|
+| `MANIFOLD_CSG_LIB_DIR` | `MANIFOLD3D_LIB_DIR` |
+| `MANIFOLD_CSG_LIB_KIND` | `MANIFOLD3D_LIB_KIND` |
+| `MANIFOLD_CSG_NO_SCCACHE` | `MANIFOLD3D_NO_SCCACHE` |
+
+There is no fallback. If an old name is still set (in a Nix shell, a CI
+config or `.cargo/config.toml`), the build fails and names the new one.
+
 ## `as_original` takes an ID
 
 ```diff
@@ -411,7 +422,9 @@ If you would rather hand this to an assistant, the following is enough context:
 > and `manifold-csg` re-exports it. Please change my `Cargo.toml` to
 > `manifold3d = "0.5"` and rename `manifold_csg::` paths to `manifold3d::`
 > (or keep `manifold-csg = "0.5"` if I ask to keep the name). A direct
-> `manifold-csg-sys` dependency becomes `manifold3d-sys = "~4.0"`. Then make
+> `manifold-csg-sys` dependency becomes `manifold3d-sys = "~4.0"`. Rename
+> the env vars `MANIFOLD_CSG_LIB_DIR`, `MANIFOLD_CSG_LIB_KIND` and
+> `MANIFOLD_CSG_NO_SCCACHE` to `MANIFOLD3D_*` wherever I set them. Then make
 > these changes:
 > - `Manifold::as_original()` now takes an `id`: call `as_original(-1)` to
 >   keep the old behavior.

@@ -59,7 +59,7 @@ fn cmake_parallel_args() -> [String; 2] {
 
 /// Detect `sccache` on PATH and return cmake args that route the C/C++
 /// compiler through it as a launcher. Returns empty if sccache isn't
-/// installed, or if `MANIFOLD_CSG_NO_SCCACHE` is set in the environment.
+/// installed, or if `MANIFOLD3D_NO_SCCACHE` is set in the environment.
 ///
 /// sccache caches compiler outputs keyed by input hash, so the cmake
 /// build re-uses .o files across `cargo clean` / target-dir wipes (which
@@ -77,9 +77,9 @@ fn cmake_launcher_args() -> Vec<String> {
     // configure twice (shim build + manifold wrapper build).
     static ARGS: OnceLock<Vec<String>> = OnceLock::new();
     ARGS.get_or_init(|| {
-        println!("cargo:rerun-if-env-changed=MANIFOLD_CSG_NO_SCCACHE");
+        println!("cargo:rerun-if-env-changed=MANIFOLD3D_NO_SCCACHE");
         println!("cargo:rerun-if-env-changed=RUSTC_WRAPPER");
-        if env::var("MANIFOLD_CSG_NO_SCCACHE").is_ok() {
+        if env::var("MANIFOLD3D_NO_SCCACHE").is_ok() {
             return Vec::new();
         }
         // `output()` only succeeds if sccache is actually invocable. Avoids
@@ -93,7 +93,7 @@ fn cmake_launcher_args() -> Vec<String> {
         }
         println!(
             "cargo:warning=manifold3d-sys: routing C/C++ compiles through sccache. \
-             Set MANIFOLD_CSG_NO_SCCACHE=1 to disable."
+             Set MANIFOLD3D_NO_SCCACHE=1 to disable."
         );
         vec![
             "-DCMAKE_C_COMPILER_LAUNCHER=sccache".to_string(),
@@ -114,7 +114,7 @@ pub(crate) fn is_apple(target_vendor: &str) -> bool {
 }
 
 /// Link against an externally-provided manifold install instead of
-/// cloning and compiling it. Driven by `MANIFOLD_CSG_LIB_DIR` (a
+/// cloning and compiling it. Driven by `MANIFOLD3D_LIB_DIR` (a
 /// directory containing `libmanifoldc` + `libmanifold`, e.g. a nixpkgs
 /// `manifold` output's `lib/`). Returns `true` if the override was active
 /// and link directives were emitted, `false` if the var was unset (caller
@@ -127,7 +127,7 @@ pub(crate) fn is_apple(target_vendor: &str) -> bool {
 /// Link kind defaults to `dylib` (matching how distros, nixpkgs, and the
 /// upstream flake build manifold - `BUILD_SHARED_LIBS=ON`). A shared
 /// `libmanifold` records its own `tbb`/`stdc++` dependencies as `NEEDED`, so
-/// we don't re-link them. Set `MANIFOLD_CSG_LIB_KIND=static` for a static
+/// we don't re-link them. Set `MANIFOLD3D_LIB_KIND=static` for a static
 /// external build; then we additionally link `tbb` under the `parallel`
 /// feature, since a static archive carries no transitive deps. (The pinned
 /// manifold no longer uses Clipper2, so there is nothing else to link.)
@@ -136,30 +136,30 @@ pub(crate) fn is_apple(target_vendor: &str) -> bool {
 /// have their own build paths and are bypassed before this is consulted.
 fn try_external_lib(target_env: &str, target_os: &str, target_vendor: &str) -> bool {
     // `env::var` returns Ok("") for a set-but-empty var, so a blank or
-    // unset-via-expansion `MANIFOLD_CSG_LIB_DIR=$UNSET cargo build` would
+    // unset-via-expansion `MANIFOLD3D_LIB_DIR=$UNSET cargo build` would
     // otherwise hijack the build and emit an empty link-search. Treat
     // trimmed-blank as unset and fall through to the source build.
-    let lib_dir = match env::var("MANIFOLD_CSG_LIB_DIR") {
+    let lib_dir = match env::var("MANIFOLD3D_LIB_DIR") {
         Ok(v) if !v.trim().is_empty() => v.trim().to_string(),
         _ => {
             // Surface a likely mistake: KIND only takes effect alongside DIR.
-            if env::var("MANIFOLD_CSG_LIB_KIND").is_ok_and(|v| !v.trim().is_empty()) {
+            if env::var("MANIFOLD3D_LIB_KIND").is_ok_and(|v| !v.trim().is_empty()) {
                 println!(
-                    "cargo:warning=manifold3d-sys: MANIFOLD_CSG_LIB_KIND is set but \
-                     MANIFOLD_CSG_LIB_DIR is not - ignoring it and building from source."
+                    "cargo:warning=manifold3d-sys: MANIFOLD3D_LIB_KIND is set but \
+                     MANIFOLD3D_LIB_DIR is not - ignoring it and building from source."
                 );
             }
             return false;
         }
     };
-    let kind = env::var("MANIFOLD_CSG_LIB_KIND")
+    let kind = env::var("MANIFOLD3D_LIB_KIND")
         .ok()
         .map(|v| v.trim().to_string())
         .filter(|v| !v.is_empty())
         .unwrap_or_else(|| "dylib".to_string());
     assert!(
         kind == "dylib" || kind == "static",
-        "MANIFOLD_CSG_LIB_KIND must be 'dylib' or 'static', got {kind:?}"
+        "MANIFOLD3D_LIB_KIND must be 'dylib' or 'static', got {kind:?}"
     );
 
     // Fail loudly here rather than deferring a typo'd path or a dir missing
@@ -168,15 +168,15 @@ fn try_external_lib(target_env: &str, target_os: &str, target_vendor: &str) -> b
     let lib_path = Path::new(&lib_dir);
     assert!(
         lib_path.is_dir(),
-        "MANIFOLD_CSG_LIB_DIR={lib_dir:?} is not a directory"
+        "MANIFOLD3D_LIB_DIR={lib_dir:?} is not a directory"
     );
     // `tbb` is handled separately below: its presence is best-effort, not
     // required.
     for name in ["manifoldc", "manifold"] {
         assert!(
             external_lib_present(lib_path, name, &kind, target_env, target_os, target_vendor),
-            "MANIFOLD_CSG_LIB_DIR={lib_dir:?} has no {kind} '{name}' library (looked for \
-             {names:?} directly in that dir); check the path and MANIFOLD_CSG_LIB_KIND",
+            "MANIFOLD3D_LIB_DIR={lib_dir:?} has no {kind} '{name}' library (looked for \
+             {names:?} directly in that dir); check the path and MANIFOLD3D_LIB_KIND",
             names = external_lib_filenames(name, &kind, target_env, target_os, target_vendor),
         );
     }
@@ -203,7 +203,7 @@ fn try_external_lib(target_env: &str, target_os: &str, target_vendor: &str) -> b
                     // explained) and emit the default name as a best effort.
                     println!(
                         "cargo:warning=manifold3d-sys: parallel feature is on with \
-                         MANIFOLD_CSG_LIB_KIND=static, but no tbb/tbb12/tbb12_static archive \
+                         MANIFOLD3D_LIB_KIND=static, but no tbb/tbb12/tbb12_static archive \
                          was found in {lib_dir}; linking will use -ltbb and may fail. If your \
                          static manifold bundles TBB or was built without it, ignore this."
                     );
@@ -225,7 +225,7 @@ fn try_external_lib(target_env: &str, target_os: &str, target_vendor: &str) -> b
 
     println!(
         "cargo:warning=manifold3d-sys: linking external manifold from \
-         MANIFOLD_CSG_LIB_DIR={lib_dir} (kind={kind}); skipping clone + cmake. \
+         MANIFOLD3D_LIB_DIR={lib_dir} (kind={kind}); skipping clone + cmake. \
          You are responsible for matching the pinned upstream version (see \
          MANIFOLD_VERSION) and build flags (C bindings)."
     );
@@ -312,7 +312,37 @@ fn find_lib_recursive(dir: &Path, name: &str) -> Option<PathBuf> {
     None
 }
 
+/// Env vars renamed in 0.5.0, old name first.
+const RENAMED_ENV_VARS: [(&str, &str); 3] = [
+    ("MANIFOLD_CSG_LIB_DIR", "MANIFOLD3D_LIB_DIR"),
+    ("MANIFOLD_CSG_LIB_KIND", "MANIFOLD3D_LIB_KIND"),
+    ("MANIFOLD_CSG_NO_SCCACHE", "MANIFOLD3D_NO_SCCACHE"),
+];
+
+/// Fail if a pre-0.5.0 env var name is set. There is no fallback: ignoring
+/// it would quietly build the bundled C++ instead of, say, linking the
+/// library the old `MANIFOLD_CSG_LIB_DIR` pointed at. The rerun rules make
+/// setting one after a cached build fail too.
+fn reject_renamed_env_vars() {
+    for (old, _) in RENAMED_ENV_VARS {
+        println!("cargo:rerun-if-env-changed={old}");
+    }
+    let set: Vec<String> = RENAMED_ENV_VARS
+        .iter()
+        .filter(|(old, _)| env::var_os(old).is_some())
+        .map(|(old, new)| format!("{old} is now {new}"))
+        .collect();
+    assert!(
+        set.is_empty(),
+        "manifold3d-sys: renamed env vars are set: {}. Rename them and rebuild.",
+        set.join(", ")
+    );
+}
+
 fn main() {
+    // First, so no build path (docs.rs included) can ignore an old name.
+    reject_renamed_env_vars();
+
     // docs.rs builds with --network=none, so we can't clone manifold3d.
     // The FFI declarations are just extern signatures — skip the C build
     // entirely and let rustdoc generate docs from the Rust source alone.
@@ -341,7 +371,7 @@ fn main() {
 
     // Prevent unnecessary build script re-execution. Emitted before any
     // early return below so the rerun rules apply on every host code path
-    // (including the MANIFOLD_CSG_LIB_DIR override) - emitting any
+    // (including the MANIFOLD3D_LIB_DIR override) - emitting any
     // rerun-if-* directive opts out of cargo's default "rerun on package
     // change", so these must be unconditional.
     println!("cargo:rerun-if-changed=build.rs");
@@ -352,10 +382,10 @@ fn main() {
     // Offline / bring-your-own build override (host only). Lets consumers
     // who can't run the build-script's `git clone` (sandboxed builders like
     // Nix, airgapped CI) link a pre-built manifold install via
-    // `MANIFOLD_CSG_LIB_DIR`, skipping clone AND cmake entirely. Fully
+    // `MANIFOLD3D_LIB_DIR`, skipping clone AND cmake entirely. Fully
     // offline, no C++ compile. See issue #49.
-    println!("cargo:rerun-if-env-changed=MANIFOLD_CSG_LIB_DIR");
-    println!("cargo:rerun-if-env-changed=MANIFOLD_CSG_LIB_KIND");
+    println!("cargo:rerun-if-env-changed=MANIFOLD3D_LIB_DIR");
+    println!("cargo:rerun-if-env-changed=MANIFOLD3D_LIB_KIND");
     if !is_emscripten && try_external_lib(&target_env, &target_os, &target_vendor) {
         return;
     }
