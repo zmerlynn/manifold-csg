@@ -1,6 +1,6 @@
 //! Advanced operations: SDF, warp, OBJ I/O, properties, and threading.
 //!
-//! Run with: `cargo run -p manifold-csg --example advanced`
+//! Run with: `cargo run -p manifold3d --example advanced`
 //!
 //! Not buildable on `wasm32-unknown-unknown`: this example uses OBJ I/O
 //! (cfg-gated out on that target) and `std::thread::spawn` (no native
@@ -9,7 +9,7 @@
 //! for what does work there.
 
 #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
-use manifold_csg::Manifold;
+use manifold3d::Manifold;
 
 #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
 fn main() {}

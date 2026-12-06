@@ -8,7 +8,7 @@
 # specifics: the `-isystem` chain (libc++ headers + our `__config_site`
 # override + the `<mutex>` stub).
 #
-# Invoked from manifold-csg-sys/build.rs via:
+# Invoked from manifold3d-sys/build.rs via:
 #
 #   cmake -S wasm32-uu/ -B <out>/manifold-build-wasm32-uu \
 #       -DCMAKE_TOOLCHAIN_FILE=<shim>/cmake/toolchain-wasm32.cmake \
@@ -35,7 +35,7 @@ if(NOT WASM_CXX_SHIM_DIR)
     message(FATAL_ERROR "Set -DWASM_CXX_SHIM_DIR=<path> to the cloned wasm-cxx-shim source tree.")
 endif()
 if(NOT WASM32_UU_INC_DIR)
-    message(FATAL_ERROR "Set -DWASM32_UU_INC_DIR=<path> to crates/manifold-csg-sys/wasm32-uu/include.")
+    message(FATAL_ERROR "Set -DWASM32_UU_INC_DIR=<path> to crates/manifold3d-sys/wasm32-uu/include.")
 endif()
 if(NOT LIBCXX_HEADERS)
     message(FATAL_ERROR "Set -DLIBCXX_HEADERS=<path> to the LLVM libc++ v1 headers directory.")

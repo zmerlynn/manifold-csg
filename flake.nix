@@ -11,7 +11,7 @@
   # instead of letting build.rs clone + compile manifold3d.
   #
   # The manifold it links always matches MANIFOLD_VERSION in
-  # crates/manifold-csg-sys/build.rs, which the flake reads directly so the
+  # crates/manifold3d-sys/build.rs, which the flake reads directly so the
   # pin has one source of truth. When nixpkgs' `manifold` is that version,
   # the flake uses it as-is (prebuilt, from cache.nixos.org). When nixpkgs is
   # behind or ahead, it rebuilds nixpkgs' recipe from the pinned tag, using
@@ -42,13 +42,13 @@
         pinLines = lib.filter (l: l != null) (
           map (
             l: builtins.match ''pub\(crate\) const MANIFOLD_VERSION: &str = "([^"]*)";'' (lib.removeSuffix "\r" l)
-          ) (lib.splitString "\n" (builtins.readFile ./crates/manifold-csg-sys/build.rs))
+          ) (lib.splitString "\n" (builtins.readFile ./crates/manifold3d-sys/build.rs))
         );
         pinRaw =
           if builtins.length pinLines == 1 then
             builtins.head (builtins.head pinLines)
           else
-            throw "flake.nix: expected exactly one `pub(crate) const MANIFOLD_VERSION` line in crates/manifold-csg-sys/build.rs, found ${toString (builtins.length pinLines)}";
+            throw "flake.nix: expected exactly one `pub(crate) const MANIFOLD_VERSION` line in crates/manifold3d-sys/build.rs, found ${toString (builtins.length pinLines)}";
         # A SHA or branch pin (a deliberate exception, see CLAUDE.md
         # "Versioning") cannot be fetched by tag, so it fails here rather than
         # linking some other version.

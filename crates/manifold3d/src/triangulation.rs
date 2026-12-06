@@ -1,7 +1,7 @@
 //! Constrained Delaunay triangulation of 2D polygons.
 
 use crate::owned;
-use manifold_csg_sys::*;
+use manifold3d_sys::*;
 
 use crate::cross_section::PolygonsFfi;
 

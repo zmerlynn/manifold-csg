@@ -21,7 +21,7 @@ use std::{
 // the shim deliberately doesn't ship.
 //
 // See docs/plans/wasm-unknown-unknown.md for the design and
-// `crates/manifold-csg-sys/wasm32-uu/` for the vendored helper files.
+// `crates/manifold3d-sys/wasm32-uu/` for the vendored helper files.
 //
 // Reference implementation: wasm-cxx-shim's
 // `test/manifold-link/CMakeLists.txt` (the same recipe, expressed as a
@@ -74,7 +74,7 @@ struct BuildContext {
 /// toolchain, the env vars that influence it, and tails of cmake's own
 /// configure-time logs.
 fn bail_with_diagnostics(ctx: &BuildContext, stage: &str, build_dir: &Path) -> ! {
-    eprintln!("\n=== manifold-csg-sys: wasm32-unknown-unknown build failed ({stage}) ===");
+    eprintln!("\n=== manifold3d-sys: wasm32-unknown-unknown build failed ({stage}) ===");
     eprintln!("clang++:        {}", ctx.clangpp.display());
     eprintln!("libc++ headers: {}", ctx.libcxx_headers.display());
     eprintln!("build dir:      {}", build_dir.display());
@@ -114,7 +114,7 @@ fn bail_with_diagnostics(ctx: &BuildContext, stage: &str, build_dir: &Path) -> !
     }
     eprintln!(
         "\nFor a full bug report, run:\n  \
-         bash crates/manifold-csg-sys/wasm32-uu/diagnose.sh > bugreport.txt 2>&1\n\
+         bash crates/manifold3d-sys/wasm32-uu/diagnose.sh > bugreport.txt 2>&1\n\
          and attach bugreport.txt to the issue.\n"
     );
     panic!("wasm32-unknown-unknown build failed at stage: {stage}");
@@ -194,7 +194,7 @@ fn warn_if_system_libcxx(headers: &Path) {
     let canonical = std::fs::canonicalize(headers).unwrap_or_else(|_| headers.to_path_buf());
     if canonical.starts_with("/usr/include/") || canonical.starts_with("/usr/local/include/") {
         println!(
-            "cargo:warning=manifold-csg-sys: libc++ headers at {} resolve to a system path \
+            "cargo:warning=manifold3d-sys: libc++ headers at {} resolve to a system path \
              ({}). System libc++ may be incompatible with our vendored __config_site; \
              if the build fails with _LIBCPP_* config errors, set \
              WASM_CXX_SHIM_LIBCXX_HEADERS to a non-symlinked LLVM-versioned path.",
@@ -260,17 +260,17 @@ pub fn build_wasm_unknown_unknown() {
     // so this is acknowledged at the consumer's Cargo.toml.
     if env::var("CARGO_FEATURE_UNSTABLE_WASM_UU").is_err() {
         panic!(
-            "Building manifold-csg-sys for wasm32-unknown-unknown requires \
+            "Building manifold3d-sys for wasm32-unknown-unknown requires \
              the `unstable-wasm-uu` cargo feature. Add it to your dependency:\n\
              \n    \
-             manifold-csg = {{ version = \"...\", features = [\"unstable-wasm-uu\"] }}\n\
+             manifold3d = {{ version = \"...\", features = [\"unstable-wasm-uu\"] }}\n\
              \n\
              See the README's \"Browser without Emscripten\" section for the \
              constraints (no exceptions, no OBJ I/O, requires LLVM 20+)."
         );
     }
     println!(
-        "cargo:warning=manifold-csg-sys: wasm32-unknown-unknown support is \
+        "cargo:warning=manifold3d-sys: wasm32-unknown-unknown support is \
          provisional. manifold built via the wasm-cxx-shim helper; \
          no exception runtime; OBJ I/O disabled. See README for details."
     );
@@ -314,7 +314,7 @@ pub fn build_wasm_unknown_unknown() {
     // emscripten path's behavior.
     if env::var("CARGO_FEATURE_PARALLEL").is_ok() {
         println!(
-            "cargo:warning=manifold-csg-sys: 'parallel' feature is not supported on \
+            "cargo:warning=manifold3d-sys: 'parallel' feature is not supported on \
              wasm32-unknown-unknown; building without TBB. Disable default-features \
              or the 'parallel' feature to silence this warning."
         );

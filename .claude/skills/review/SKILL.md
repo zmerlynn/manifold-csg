@@ -11,7 +11,7 @@ Run a thorough code review of the manifold-csg workspace. Check all `crates/` so
 ## Arguments
 
 - No arguments: review the entire codebase
-- A file path or glob: review only matching files (e.g., `crates/manifold-csg/src/manifold.rs`)
+- A file path or glob: review only matching files (e.g., `crates/manifold3d/src/manifold.rs`)
 - `since release`: review only files changed since the last release tag (use `git diff --name-only $(git describe --tags --abbrev=0)..HEAD -- '*.rs'` to get the list)
 - `staged`: review only staged files (`git diff --cached --name-only -- '*.rs'`)
 - `branch`: review only files changed on the current branch vs `main` (`git diff --name-only main...HEAD -- '*.rs'`)
@@ -69,7 +69,7 @@ Precision is our key differentiator (f64/MeshGL64). Verify:
 We bind the manifold3d C API (pinned to a specific upstream commit in `build.rs`). The review focus is on **maintaining** completeness.
 
 **Sys crate vs upstream header:**
-- Find the built C header (`manifoldc.h`) under `target/*/build/manifold-csg-sys-*/out/` and diff against `manifold-csg-sys/src/lib.rs`
+- Find the built C header (`manifoldc.h`) under `target/*/build/manifold3d-sys-*/out/` and diff against `manifold3d-sys/src/lib.rs`
 - Check for newly added C API functions that need binding
 - Verify all function signatures still match the header — ABI drift from upstream changes
 
@@ -114,7 +114,7 @@ Assess the test suite:
 ### 8. Examples & Documentation Artifacts
 
 **Examples:**
-- Do all examples compile and run? (`cargo run -p manifold-csg --example <name>`)
+- Do all examples compile and run? (`cargo run -p manifold3d --example <name>`)
 - Do examples cover the main entry points?
 - Are examples free of unexplained `unwrap()`?
 
@@ -176,7 +176,7 @@ This crate tracks manifold3d upstream, pinning to a specific commit SHA.
 - What's the latest upstream release tag? How far ahead/behind are we?
 - Have any upstream changes since our pin affected the C API?
 
-**Carry-patches (`crates/manifold-csg-sys/patches/`):**
+**Carry-patches (`crates/manifold3d-sys/patches/`):**
 - List all current patches. For each:
   - Has the upstream PR been merged? If so, is it included in our pinned commit? (Can be removed if yes.)
   - Does the patch still apply cleanly?

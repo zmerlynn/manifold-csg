@@ -1,6 +1,6 @@
 # Changelog
 
-Condensed release notes for `manifold-csg`, shipped inside the crate so it is
+Condensed release notes for `manifold3d` (`manifold-csg` before 0.5.0), shipped inside the crate so it is
 visible from the vendored dependency (not just on GitHub). Full per-version
 migration guides live at the repo root and are linked below.
 
@@ -11,6 +11,19 @@ but change output, so the compiler will not catch them for you.
 
 Tracks upstream manifold master on its way to 4.0. Not published yet. See the
 [migration guide](https://github.com/zmerlynn/manifold-csg/blob/main/MIGRATION_0.4.2_TO_0.5.0.md).
+
+### Renamed
+
+- The code moves to `manifold3d` and `manifold3d-sys`, matching upstream's
+  PyPI name. `manifold-csg` and `manifold-csg-sys` keep shipping as facades
+  that re-export them at the same versions, so `manifold-csg = "0.5"` still
+  works. Rename `manifold_csg::` to `manifold3d::` to use the new name.
+- The sys crate moves to 4.0.x and numbers its patch as
+  `100 * upstream_patch + n`: upstream 4.0.0 is `4.0.0`, a binding fix on it
+  `4.0.1`, upstream 4.0.1 `4.0.100`. Depend on it as `~4.0`.
+- Emscripten users who read `DEP_MANIFOLD_LINK_ARGS` need a direct
+  `manifold3d-sys` dependency. The `manifold-csg-sys` facade has no `links`
+  key, so Cargo does not pass the variable through it.
 
 ### Removed or changed API (fails to compile)
 

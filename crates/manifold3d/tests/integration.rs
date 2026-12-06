@@ -1,5 +1,5 @@
 use approx::assert_relative_eq;
-use manifold_csg::{
+use manifold3d::{
     BoundingBox, CircularQuality, CrossSection, FillRule, JoinType, Manifold, MeshGL, MeshGL64,
     MeshGL64Options, MeshGLOptions, OpType, Rect, reserve_ids, triangulate_polygons,
 };
@@ -685,7 +685,7 @@ fn manifold_clone() {
 
 #[test]
 fn meshgl_basic() {
-    use manifold_csg::MeshGL;
+    use manifold3d::MeshGL;
     // A single triangle.
     let verts: Vec<f32> = vec![0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0];
     let indices: Vec<u32> = vec![0, 1, 2];
@@ -697,7 +697,7 @@ fn meshgl_basic() {
 
 #[test]
 fn meshgl64_basic() {
-    use manifold_csg::MeshGL64;
+    use manifold3d::MeshGL64;
     let verts: Vec<f64> = vec![0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0];
     let indices: Vec<u64> = vec![0, 1, 2];
     let mesh = MeshGL64::new(&verts, 3, &indices).expect("valid MeshGL64");
@@ -2386,7 +2386,7 @@ fn meshgl64_run_accessors_consistent() {
 
 #[test]
 fn from_sdf_with_context_creates_manifold() {
-    let ctx = manifold_csg::ExecutionContext::new();
+    let ctx = manifold3d::ExecutionContext::new();
     // SDF for a sphere of radius 5, evaluated on the context directly.
     let result = Manifold::from_sdf_with_context(
         &ctx,
@@ -2404,7 +2404,7 @@ fn from_sdf_with_context_creates_manifold() {
 
 #[test]
 fn from_sdf_seq_with_context_creates_manifold() {
-    let ctx = manifold_csg::ExecutionContext::new();
+    let ctx = manifold3d::ExecutionContext::new();
     let mut calls = 0_u64;
     let result = Manifold::from_sdf_seq_with_context(
         &ctx,
@@ -2426,7 +2426,7 @@ fn from_sdf_with_context_precancelled_does_not_crash() {
     // A pre-cancelled context should let the factory bail without UB. We only
     // assert it returns and the context stays cancelled (sticky), not the
     // exact result shape - upstream may return an empty manifold.
-    let ctx = manifold_csg::ExecutionContext::new();
+    let ctx = manifold3d::ExecutionContext::new();
     ctx.cancel();
     let _result = Manifold::from_sdf_with_context(
         &ctx,
@@ -2444,7 +2444,7 @@ fn from_meshgl64_with_context_roundtrips() {
     let cube = Manifold::cube(2.0, 2.0, 2.0, true);
     let (verts, n_props, indices) = cube.to_mesh_f64();
     let mesh = MeshGL64::new(&verts, n_props, &indices).expect("valid MeshGL64");
-    let ctx = manifold_csg::ExecutionContext::new();
+    let ctx = manifold3d::ExecutionContext::new();
     let rebuilt = Manifold::from_meshgl64_with_context(&ctx, &mesh)
         .expect("MeshGL64 should produce a manifold");
     assert_relative_eq!(rebuilt.volume(), cube.volume(), epsilon = 0.01);
@@ -2455,7 +2455,7 @@ fn from_meshgl_with_context_roundtrips() {
     let cube = Manifold::cube(2.0, 2.0, 2.0, true);
     let (verts, n_props, indices) = cube.to_mesh_f32();
     let mesh = MeshGL::new(&verts, n_props, &indices).expect("valid MeshGL");
-    let ctx = manifold_csg::ExecutionContext::new();
+    let ctx = manifold3d::ExecutionContext::new();
     let rebuilt =
         Manifold::from_meshgl_with_context(&ctx, &mesh).expect("MeshGL should produce a manifold");
     assert_relative_eq!(rebuilt.volume(), cube.volume(), epsilon = 0.01);
@@ -2582,22 +2582,22 @@ fn meshgl64_with_halfedge_tangents() {
 
 #[test]
 fn sys_options_init_builds_a_mesh() {
-    use manifold_csg_sys::{
+    use manifold3d_sys::{
         manifold_delete_meshgl, manifold_delete_meshgl64, manifold_meshgl_num_tri,
         manifold_meshgl_options_init, manifold_meshgl_w_options, manifold_meshgl64_num_tri,
         manifold_meshgl64_options_init, manifold_meshgl64_w_options,
     };
     // Usable in a const context, with every field empty and struct_size
     // exact, as the static inline helpers in types.h give.
-    const OPTIONS: manifold_csg_sys::ManifoldMeshGLOptions = manifold_meshgl_options_init();
-    const OPTIONS64: manifold_csg_sys::ManifoldMeshGL64Options = manifold_meshgl64_options_init();
+    const OPTIONS: manifold3d_sys::ManifoldMeshGLOptions = manifold_meshgl_options_init();
+    const OPTIONS64: manifold3d_sys::ManifoldMeshGL64Options = manifold_meshgl64_options_init();
     assert_eq!(
         OPTIONS.struct_size,
-        std::mem::size_of::<manifold_csg_sys::ManifoldMeshGLOptions>()
+        std::mem::size_of::<manifold3d_sys::ManifoldMeshGLOptions>()
     );
     assert_eq!(
         OPTIONS64.struct_size,
-        std::mem::size_of::<manifold_csg_sys::ManifoldMeshGL64Options>()
+        std::mem::size_of::<manifold3d_sys::ManifoldMeshGL64Options>()
     );
     let o = OPTIONS;
     assert!(o.run_indices.is_null() && o.run_original_ids.is_null());
@@ -2947,7 +2947,7 @@ fn wasm_smoke_memory_growth_path() {
 
 #[test]
 fn execution_context_initial_state_not_cancelled() {
-    let ctx = manifold_csg::ExecutionContext::new();
+    let ctx = manifold3d::ExecutionContext::new();
     assert!(!ctx.is_cancelled());
     // Upstream reads "no work scheduled" as complete.
     assert_eq!(ctx.progress(), 1.0);
@@ -2955,7 +2955,7 @@ fn execution_context_initial_state_not_cancelled() {
 
 #[test]
 fn execution_context_cancel_is_sticky() {
-    let ctx = manifold_csg::ExecutionContext::new();
+    let ctx = manifold3d::ExecutionContext::new();
     assert!(!ctx.is_cancelled());
     ctx.cancel();
     assert!(ctx.is_cancelled());
@@ -2973,7 +2973,7 @@ fn execution_context_cross_thread_cancel() {
     use std::thread;
     use std::time::Duration;
 
-    let ctx = Arc::new(manifold_csg::ExecutionContext::new());
+    let ctx = Arc::new(manifold3d::ExecutionContext::new());
     let cancel = Arc::clone(&ctx);
 
     let handle = thread::spawn(move || {
@@ -2990,7 +2990,7 @@ fn execution_context_cross_thread_cancel() {
 #[test]
 fn manifold_with_context_then_status_no_cancel() {
     let cube = Manifold::cube(1.0, 1.0, 1.0, true);
-    let ctx = manifold_csg::ExecutionContext::new();
+    let ctx = manifold3d::ExecutionContext::new();
     // Trivial Manifold; evaluation finishes immediately. Exercises the
     // 3.5.0 attach-then-eager-op pattern.
     assert!(cube.with_context(&ctx).status().is_ok());
@@ -2999,7 +2999,7 @@ fn manifold_with_context_then_status_no_cancel() {
 #[test]
 fn manifold_with_context_already_cancelled() {
     let cube = Manifold::cube(1.0, 1.0, 1.0, true);
-    let ctx = manifold_csg::ExecutionContext::new();
+    let ctx = manifold3d::ExecutionContext::new();
     ctx.cancel();
     // Don't assert on the specific status code: upstream may surface
     // cancellation as success for trivial work that doesn't poll the flag,
@@ -3010,7 +3010,7 @@ fn manifold_with_context_already_cancelled() {
 
 #[test]
 fn manifold_status_returns_no_error_for_basic_cube() {
-    use manifold_csg_sys::ManifoldError;
+    use manifold3d_sys::ManifoldError;
     let cube = Manifold::cube(1.0, 1.0, 1.0, true);
     // Bare status() with no context attached: just forces lazy eval.
     assert!(cube.status().is_ok());
@@ -3024,7 +3024,7 @@ fn manifold_with_context_survives_ctx_drop() {
     // evaluation has to traverse the deferred boolean under the context.
     let tree = &Manifold::cube(1.0, 1.0, 1.0, true) - &Manifold::sphere(0.6, 32);
     let attached = {
-        let ctx = manifold_csg::ExecutionContext::new();
+        let ctx = manifold3d::ExecutionContext::new();
         tree.with_context(&ctx)
         // ctx drops here. Upstream's WithContext copied ctx's internal
         // shared_ptr into `attached`, so the state must stay alive.
@@ -3039,7 +3039,7 @@ fn manifold_with_context_survives_ctx_drop() {
 
 #[test]
 fn menger_sponge_level_0_is_just_the_cube() {
-    use manifold_csg::samples::menger_sponge;
+    use manifold3d::samples::menger_sponge;
     // Level 0 = no tunnels carved → original unit cube, volume 1.0. Also
     // exercises the n=0 early return that prevents the upstream `Fractal`
     // exit-condition bug from infinite-recursing.
@@ -3050,7 +3050,7 @@ fn menger_sponge_level_0_is_just_the_cube() {
 
 #[test]
 fn menger_sponge_level_1_produces_six_tunnels() {
-    use manifold_csg::samples::menger_sponge;
+    use manifold3d::samples::menger_sponge;
     // Level 1: unit cube minus a 1/3 × 1/3 × 1 square tunnel through each
     // axis. 6 face-windows total. Volume = 1 - 3*(1/9*1) + corrections at
     // intersections; we just sanity-check it's a closed manifold with
@@ -3063,7 +3063,7 @@ fn menger_sponge_level_1_produces_six_tunnels() {
 
 #[test]
 fn menger_sponge_level_2_has_more_triangles_than_level_1() {
-    use manifold_csg::samples::menger_sponge;
+    use manifold3d::samples::menger_sponge;
     let l1 = menger_sponge(1);
     let l2 = menger_sponge(2);
     assert!(l2.num_tri() > l1.num_tri());
@@ -3405,8 +3405,8 @@ fn warp_batch_non_finite_gives_empty_error() {
     assert!(out.is_empty());
     assert!(matches!(
         out.status(),
-        Err(manifold_csg::CsgError::ManifoldStatus(
-            manifold_csg_sys::ManifoldError::NonFiniteVertex
+        Err(manifold3d::CsgError::ManifoldStatus(
+            manifold3d_sys::ManifoldError::NonFiniteVertex
         ))
     ));
 }
@@ -3452,15 +3452,15 @@ fn hull_pts_non_finite_gives_non_finite_vertex() {
     assert!(hull.is_empty());
     assert!(matches!(
         hull.status(),
-        Err(manifold_csg::CsgError::ManifoldStatus(
-            manifold_csg_sys::ManifoldError::NonFiniteVertex
+        Err(manifold3d::CsgError::ManifoldStatus(
+            manifold3d_sys::ManifoldError::NonFiniteVertex
         ))
     ));
 }
 
 #[test]
 fn error_display_uses_upstream_text() {
-    let err = manifold_csg::CsgError::ManifoldStatus(manifold_csg_sys::ManifoldError::NotManifold);
+    let err = manifold3d::CsgError::ManifoldStatus(manifold3d_sys::ManifoldError::NotManifold);
     assert_eq!(
         err.to_string(),
         "manifold3d status NotManifold: Not manifold"
@@ -3486,7 +3486,7 @@ fn manifold_version_matches_the_pin() {
     // The pinned master commit's CMakeLists.txt still says 3.5.1. Update this
     // when a pin move changes that, so a build linking some other manifold
     // fails here.
-    assert_eq!(manifold_csg::manifold_version(), [3, 5, 1]);
+    assert_eq!(manifold3d::manifold_version(), [3, 5, 1]);
 }
 
 #[test]

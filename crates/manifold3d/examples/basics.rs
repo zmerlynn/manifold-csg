@@ -1,8 +1,8 @@
 //! Basic 3D CSG operations: primitives, booleans, transforms, and queries.
 //!
-//! Run with: `cargo run -p manifold-csg --example basics`
+//! Run with: `cargo run -p manifold3d --example basics`
 
-use manifold_csg::Manifold;
+use manifold3d::Manifold;
 
 fn main() {
     // -- Primitives ----------------------------------------------------------

@@ -1,6 +1,6 @@
 [package]
 name = "manifold3d-sys"
-description = "Raw FFI bindings to the manifold3d C API (facade crate - re-exports manifold-csg-sys)"
+description = "Raw FFI bindings to the manifold3d C API for constructive solid geometry"
 version = "3.99.100-dev"
 # next carries the manifold 4.0 port and must not publish. See
 # docs/next-branch.md, "Publish guard".
@@ -9,17 +9,23 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-readme = "README.md"
+readme = "../../README.md"
 keywords = ["csg", "geometry", "mesh", "manifold", "ffi"]
 categories = ["algorithms", "external-ffi-bindings"]
+links = "manifold"
+build = "build.rs"
 
 [features]
 default = ["parallel"]
-parallel = ["manifold-csg-sys/parallel"]
-unstable-wasm-uu = ["manifold-csg-sys/unstable-wasm-uu"]
+parallel = []
+# Acknowledges that wasm32-unknown-unknown support is provisional. Required
+# to build for that target. See the "Browser without Emscripten" section of
+# the README for the rationale (stubbed libc++, no exception runtime, OBJ I/O
+# disabled).
+unstable-wasm-uu = []
 
-[dependencies]
-manifold-csg-sys = { path = "../manifold-csg-sys", version = "=3.99.100-dev", default-features = false }
+[build-dependencies]
+cmake = "0.1"
 
 [package.metadata.docs.rs]
 features = ["parallel"]

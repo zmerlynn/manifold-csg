@@ -1,4 +1,4 @@
-//! Boolean playground — minimal C ABI bridging `manifold-csg` to a browser
+//! Boolean playground — minimal C ABI bridging `manifold3d` to a browser
 //! frontend (three.js).
 //!
 //! The state is two primitive "slots" plus a boolean op selector. Each slot
@@ -14,7 +14,7 @@
 
 use std::sync::{Mutex, OnceLock};
 
-use manifold_csg::Manifold;
+use manifold3d::Manifold;
 
 #[derive(Clone)]
 struct Slot {
@@ -47,7 +47,7 @@ impl Slot {
                 // upstream warns level 4 already produces ~400k triangles,
                 // and the demo wants to stay interactive.
                 let level = (self.params[0] as i32).clamp(0, 4) as u32;
-                manifold_csg::samples::menger_sponge(level)
+                manifold3d::samples::menger_sponge(level)
             }
             _ => Manifold::empty(),
         };

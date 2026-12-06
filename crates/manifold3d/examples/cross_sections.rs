@@ -1,8 +1,8 @@
 //! 2D cross-section operations and extrusion to 3D.
 //!
-//! Run with: `cargo run -p manifold-csg --example cross_sections`
+//! Run with: `cargo run -p manifold3d --example cross_sections`
 
-use manifold_csg::{CrossSection, JoinType, Manifold};
+use manifold3d::{CrossSection, JoinType, Manifold};
 
 fn main() {
     // -- 2D primitives -------------------------------------------------------

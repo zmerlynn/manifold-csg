@@ -1,4 +1,4 @@
-# Migrating from manifold-csg 0.4.2 to 0.5.0
+# Migrating from manifold-csg 0.4.2 to manifold3d 0.5.0
 
 **Status: in progress.** 0.5.0 tracks upstream manifold master on its way to
 4.0 and is built on the `next` branch. It is not published yet, and this guide
@@ -13,18 +13,32 @@ passes.
 
 ## Cargo.toml
 
+The code now lives in `manifold3d` and `manifold3d-sys`, the names matching
+upstream's PyPI package. `manifold-csg` and `manifold-csg-sys` keep shipping
+as facades that re-export them at the same versions, so either name works:
+
 ```diff
  [dependencies]
+-manifold-csg = "0.4"
++manifold3d = "0.5"
+```
+
+and rename the paths, `manifold_csg::` to `manifold3d::`. Or keep the old
+name and change only the version:
+
+```diff
 -manifold-csg = "0.4"
 +manifold-csg = "0.5"
 ```
 
-Using the `manifold3d` facade instead:
+The sys crate moves from 3.5.x to 4.0.x. If you depend on it directly, prefer
+`manifold3d-sys = "~4.0"`: upstream minor releases can break the C API, and
+Cargo would treat 4.1 as compatible with 4.0.
 
-```diff
--manifold3d = "0.4"
-+manifold3d = "0.5"
-```
+If you build for emscripten and read `DEP_MANIFOLD_LINK_ARGS` in your build
+script, depend on `manifold3d-sys` directly. Cargo sets that variable only for
+direct dependents of the crate with `links = "manifold"`, and the
+`manifold-csg-sys` facade has none.
 
 ## `as_original` takes an ID
 
@@ -392,9 +406,13 @@ If you use `manifold-csg-sys` directly, every function changed shape:
 
 If you would rather hand this to an assistant, the following is enough context:
 
-> I am upgrading the Rust crate `manifold-csg` from 0.4.2 to 0.5.0 (or the
-> `manifold3d` facade, same versions). Please update my `Cargo.toml` to
-> `"0.5"`, then make these changes:
+> I am upgrading the Rust crate `manifold-csg` from 0.4.2 to 0.5.0 (or
+> `manifold3d`, same versions). From 0.5.0 the code lives in `manifold3d`,
+> and `manifold-csg` re-exports it. Please change my `Cargo.toml` to
+> `manifold3d = "0.5"` and rename `manifold_csg::` paths to `manifold3d::`
+> (or keep `manifold-csg = "0.5"` if I ask to keep the name). A direct
+> `manifold-csg-sys` dependency becomes `manifold3d-sys = "~4.0"`. Then make
+> these changes:
 > - `Manifold::as_original()` now takes an `id`: call `as_original(-1)` to
 >   keep the old behavior.
 > - Replace `Manifold::compose(..)` with `Manifold::batch_union(..)`, and

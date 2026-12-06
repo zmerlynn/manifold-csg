@@ -22,7 +22,7 @@
 //! use std::sync::Arc;
 //! use std::thread;
 //! use std::time::Duration;
-//! use manifold_csg::{ExecutionContext, Manifold};
+//! use manifold3d::{ExecutionContext, Manifold};
 //!
 //! let ctx = Arc::new(ExecutionContext::new());
 //! let cancel = Arc::clone(&ctx);
@@ -42,7 +42,7 @@
 //!
 //! Available since manifold3d's post-v3.4.1 master.
 
-use manifold_csg_sys::{
+use manifold3d_sys::{
     ManifoldExecutionContext, manifold_delete_execution_context, manifold_execution_context,
     manifold_execution_context_cancel, manifold_execution_context_cancelled,
     manifold_execution_context_progress,

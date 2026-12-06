@@ -1,6 +1,6 @@
 //! 3D axis-aligned bounding box wrapping `ManifoldBox`.
 
-use manifold_csg_sys::*;
+use manifold3d_sys::*;
 
 use crate::owned;
 
