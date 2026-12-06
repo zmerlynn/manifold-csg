@@ -2,8 +2,9 @@ name: CI
 
 on:
   push:
-    # next carries the manifold 4.0 port, see docs/next-branch.md.
-    branches: [main, next]
+    # next carries the manifold 4.0 port, see docs/next-branch.md. 3.5 is
+    # cut from main when 4.0 merges there, and keeps publishing 3.5.x.
+    branches: [main, next, "3.5"]
   pull_request:
 
 env:
@@ -67,14 +68,16 @@ jobs:
       # branch's checker in strict mode against next's tree too, so a change
       # to the checker cannot break next's check unseen. next keeps its own
       # declarations and its own exceptions.json, which differs from main's
-      # because next's header differs; only the checker code is overlaid.
+      # because next's header differs; only the checker code is overlaid,
+      # with pins.py, which finds the sys crate by its links key whatever
+      # next names it.
       - name: ABI check against next (strict mode)
         if: (github.base_ref || github.ref_name) == 'main'
         run: |
           git fetch -q --depth=1 origin next:refs/remotes/origin/next
           git worktree add -q --detach "$RUNNER_TEMP/next" origin/next
           mkdir -p "$RUNNER_TEMP/next/scripts/abi"
-          cp scripts/check-abi.py "$RUNNER_TEMP/next/scripts/"
+          cp scripts/check-abi.py scripts/pins.py "$RUNNER_TEMP/next/scripts/"
           cp scripts/abi/cbindgen.toml scripts/abi/selftest.py "$RUNNER_TEMP/next/scripts/abi/"
           cd "$RUNNER_TEMP/next"
           python3 scripts/check-abi.py
@@ -342,7 +345,7 @@ jobs:
 
       # Run the integration tests under Node. Emscripten emits a JS shim
       # alongside the wasm; cargo's test runner config invokes it via node.
-      # 11 thread-using tests are expected to be reported as ignored
+      # The thread-using tests are expected to be reported as ignored
       # (#[cfg_attr(target_os = "emscripten", ignore = ...)]).
       - name: Test under Node
         env:
@@ -408,7 +411,7 @@ jobs:
 
       # Verify the produced test wasm has zero unexpected imports —
       # confirms the shim covered every C/C++ runtime symbol manifold needs
-      # and the iostream patches successfully eliminated the OBJ I/O imports.
+      # and building with MANIFOLD_NO_IOSTREAM eliminated the OBJ I/O imports.
       - name: Verify zero imports (integration test wasm)
         run: |
           # Ask cargo for the path rather than globbing target/: cargo 1.100

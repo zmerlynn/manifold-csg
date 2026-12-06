@@ -26,11 +26,13 @@ That's too much to land on `main` piece by piece without blocking 3.5.x releases
 
 Nothing should be publishable from `next` by accident. A `-dev` version doesn't stop it, because crates.io accepts pre-release versions.
 
-- Every published crate on `next` has `publish = false`, so `cargo publish` refuses however it is run. That covers `manifold-csg`, `manifold-csg-sys`, `manifold3d`, `manifold3d-sys` and `manifold3d-macros`.
-- `scripts/check-publish-guard.py` runs in the Format job, which is required on both branches. It takes the branch from the PR's base or the pushed branch.
-  - On `next`, it requires `publish = false` on every crate above.
-  - On `main`, it forbids `publish = false` on those crates and pre-release versions. So the final `next` -> `main` merge can't bring the guard along and quietly block the release.
-- The publish skill also refuses to run from any branch but `main`.
+- Every published crate on `next` has `publish = false`, so `cargo publish` refuses however it is run. That covers `manifold-csg`, `manifold-csg-sys`, `manifold3d` and `manifold3d-sys`. `manifold3d-macros` is deprecated and has `publish = false` on every branch.
+- `scripts/check-publish-guard.py` runs in the Format job, which is required on every branch it checks. It takes the branch from the PR's base or the pushed branch.
+  - On `next`, it requires `publish = false` on the four crates.
+  - On `main` and `3.5`, it forbids `publish = false` on them and pre-release versions. So the final `next` -> `main` merge can't bring the guard along and quietly block the release.
+  - On `3.5`, the sys pair must also be 3.5.x and the safe pair 0.4.x. `3.5` is cut from `main` when 4.0 merges there, and keeps publishing 3.5.x until the repo is archived (see the [upstream-move plan](plans/upstream-move.md)).
+  - On every branch, a dependency between the four must name exactly the version of the crate it points at.
+- The publish skill refuses to run from any branch but `main` or `3.5`.
 
 ## CI lanes on `next`
 
