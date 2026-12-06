@@ -24,7 +24,7 @@ high-change-rate parts of the integration cocktail: FetchContent of manifold
 at the pin we pass, and manifold's CMake options, including upstream's
 `MANIFOLD_NO_IOSTREAM`. On 3.x pins manifold also brings in Clipper2 itself.
 Since shim v0.5.0 the helper applies no carry-patches. We invoke it from a
-small wrapper at `crates/manifold-csg-sys/wasm32-uu/CMakeLists.txt` which
+small wrapper at `crates/manifold3d-sys/wasm32-uu/CMakeLists.txt` which
 adds the consumer-side specifics (the `-isystem` chain).
 
 ## Scope
@@ -64,7 +64,7 @@ Steps:
    three components (libc, libm, libcxx) via cmake using the shim's own
    wasm32 toolchain file.
 3. cmake-configure + build manifold (plus Clipper2 on 3.x pins) via our wrapper at
-   `crates/manifold-csg-sys/wasm32-uu/CMakeLists.txt`. The wrapper sets
+   `crates/manifold3d-sys/wasm32-uu/CMakeLists.txt`. The wrapper sets
    the `-isystem` chain (libc++ headers + our `__config_site` override +
    `<mutex>` stub + `-nostdlibinc`) and calls
    `wasm_cxx_shim_add_manifold()`, which owns the FetchContent of
@@ -103,14 +103,14 @@ matching `__config_site`) is precise enough that the most common failure
 mode — system libc++ leaking in instead of LLVM's — is hard to diagnose
 from the build log alone. Two diagnostic surfaces help:
 
-- **`crates/manifold-csg-sys/wasm32-uu/diagnose.sh`** — a standalone bash
+- **`crates/manifold3d-sys/wasm32-uu/diagnose.sh`** — a standalone bash
   script that walks the same LLVM probe ladder `build.rs` uses, dumps
   Rust/cargo/cmake versions, env vars, `~/.cargo/config.toml`, and any
   cached build state under `target/`. Run from the repo root and attach
   the output to a bug report:
 
   ```sh
-  bash crates/manifold-csg-sys/wasm32-uu/diagnose.sh > bugreport.txt 2>&1
+  bash crates/manifold3d-sys/wasm32-uu/diagnose.sh > bugreport.txt 2>&1
   ```
 
 - **`build.rs` failure hook** — when any wasm32-uu cmake/clang step
@@ -162,8 +162,8 @@ the same job. `build.rs` passes our own pin to the helper as
 
 ### Cargo.toml
 
-A new `unstable-wasm-uu` feature on both `manifold-csg-sys` and
-`manifold-csg` (forwarded through the `manifold3d-sys` / `manifold3d`
+A new `unstable-wasm-uu` feature on both `manifold3d-sys` and
+`manifold3d` (forwarded through the `manifold-csg-sys` / `manifold-csg`
 facades). Required to build for this target — `build.rs` panics with an
 instructive error if the target is `wasm32-unknown-unknown` and the
 feature is off. Also emits a `cargo:warning=` on every wasm32-uu build
