@@ -53,8 +53,12 @@ today). 3.5.x patch releases come from `v*-release` branches.
   `bindings/rust/`. v4.0.0 predates the import, so it cannot be one. Until
   that tag, 4.x fixes land here first and publish from here. Each one also
   lands on the fork branch before the upstream merge, and as a paired PR on
-  upstream master after it, so the cutover tag carries every fix released
-  here. At that tag upstream publishes all four crates,
+  upstream master after it. Upstream tags releases on branches that never
+  merge back into master, so a fix on master is not yet a fix in the tag.
+  The cutover release branch must be cut from a master commit that has every
+  paired fix, or each missing one is backported to it before the tag. The
+  freeze checks this (section 9), so the cutover tag carries every fix
+  released here. At that tag upstream publishes all four crates,
   bumping the safe ones too, so both release units run the upstream path once.
   After it, 4.x fixes land upstream only and this repo publishes no 4.x.
 - The cutover covers 4.x only. 3.5.x patches publish from a protected `3.5`
@@ -63,8 +67,15 @@ today). 3.5.x patch releases come from `v*-release` branches.
   - `3.5`: the sys pair is 3.5.x and the safe pair 0.4.x, with valid `=` pins,
     and only those four crates are publishable. The old publish order stays
     there.
-  - `main` before the freeze: the four 4.x-line crates are publishable.
+  - `main` before `next` merges: as today, 3.5.x and 0.4.x.
+  - `main` after `next` merges, before the freeze: the four 4.x-line crates
+    are publishable.
   - `main` after the freeze: those four must be `publish = false`.
+
+  These rules land on `main` before the cut (phase 1), so `3.5` starts with a
+  guard that checks it, a publish skill that accepts it, and CI that runs on
+  it. Today the guard skips any branch but `main` and `next`, and the skill
+  refuses any branch but `main`.
 - Upstream hosts, zmerlynn maintains. Upstream maintainers are not expected to
   fix Rust code.
 - Prep is staged: on `next` here first, then in a branch of a fork of
@@ -268,8 +279,13 @@ upstream builds and tests on every PR with no path filter.
 - GitHub treats a required check whose workflow a `paths:` filter skipped as
   never reported, which blocks the merge. So the full set hangs off one
   required gate job that runs with `always()`. A change-detector job outputs
-  `full_required` and `package_required`, both derived from the staging
-  tool's packaged-path list so the two cannot drift. The gate fails unless the
+  `full_required` and `package_required` from one committed trigger
+  manifest with a list for each. The package list is the staging tool's
+  packaged-path list, read from the same file so the two cannot drift. The
+  full list adds what is not packaged, like the Rust workflow. Tests feed the
+  detector a change under each listed path (`src/`, `bindings/CMakeLists.txt`,
+  Rust sources, C headers, the root CMake files, the workflow), and any
+  detector error fails closed. The gate fails unless the
   detector succeeded, and requires success from the exact list of jobs each
   true output calls for. It passes when both are false. The Rust workflow also
   runs on `merge_group`, but upstream's other required workflows do not, so a
@@ -286,10 +302,29 @@ upstream builds and tests on every PR with no path filter.
   release finished, record each crate's last version and checksum, check
   ownership and the trusted-publisher entries, and make 4.x unpublishable
   here (`publish = false` on `main`, which the guard then requires). The
-  freeze also compares the Rust tree of the last release here with
-  `bindings/rust/` at the cutover tag, after the expected path and name
-  changes, and fails on any other difference, so no fix released here is
-  missing upstream.
+  freeze also proves no fix released here is missing upstream:
+  - Every 4.x release here has a recorded mapping: its commit here, the
+    paired commit on upstream master, and the commit on the cutover release
+    branch. The freeze fails on any release without all three, or whose
+    release-branch commit is not an ancestor of the cutover tag
+    (`git merge-base --is-ancestor`).
+  - A committed comparison manifest lists the files shared by both trees
+    (source and tests), the expected path and name changes, and the files
+    that exist on only one side because of the move (`build.rs` source
+    selection, packaging, downstream-only machinery). Shared files must match
+    after those changes. A one-sided file has no counterpart to compare,
+    so each released change that touched one is classified in the manifest
+    instead: ported, with the upstream commit and the test that covers it,
+    or dropped on purpose, with the reason. The freeze fails on any released
+    change left unclassified.
+  - It runs against the cutover tag after the tag is pushed and before the
+    GitHub Release is published. Upstream's other publishers, npm among
+    them, also start on the published release, so a problem found after
+    that point is too late. Upstream's prepare-release instructions already
+    make tagging and publishing the release two steps. The freeze record,
+    committed here, holds the tag's commit SHA. The `crates-io` environment
+    reviewer (section 9) checks the workflow's tag SHA against it before
+    approving the upload.
 - One workflow, `.github/workflows/rust-publish.yml`, with crates.io trusted
   publishing (no stored token). It has two release units, each resumable, and
   it skips versions that are already published:
@@ -365,6 +400,11 @@ recovery paths have worked once, not just because 4.0 was tagged. Existing crate
    workspace. Switch `-sys` to the `100 * upstream_patch + n` numbering.
    Rewrite the publish skill's order for the new canonical crates:
    `manifold3d-sys`, `manifold-csg-sys`, `manifold3d`, `manifold-csg`.
+   **On `main`.** Teach the publish guard and the publish skill the per-branch
+   rules (section 1), with the old order on `3.5`, and run CI on `3.5` pushes
+   and PRs. Set `manifold3d-macros` to `publish = false` on `main`, so the
+   branch cut from it already passes the `3.5` rule that only the four
+   crates publish.
 2. **Upstream tags 4.0.** Cut a protected `3.5` branch from `main`. `next`
    pins `v4.0.0` and merges into `main`. Publish
    `manifold3d-sys` 4.0.0 and `manifold3d` 0.5.0, then the facades, from here.
@@ -376,9 +416,12 @@ recovery paths have worked once, not just because 4.0 was tagged. Existing crate
    mode. Carry over fixes from here as they land, and rebase on master.
 4. **Merge upstream.** The upstream PR merges. 4.x fixes still land here
    first and publish from here until the next step.
-5. **Cutover.** Freeze 4.x releases here (section 9). Then the first upstream
-   release tag that contains `bindings/rust/` publishes all four crates from
-   upstream. From then on 4.x fixes land upstream only.
+5. **Cutover.** Upstream merges its release-prep PR on a release branch
+   that has every paired fix, and pushes the tag. Freeze 4.x releases here
+   against that tag (section 9). Then upstream publishes the GitHub Release,
+   and the publish workflow publishes all four crates once the environment
+   reviewer has checked the tag SHA against the freeze record. From then on 4.x
+   fixes land upstream only.
 6. **Here, afterwards.** See section 11.
 7. **Later.** Move `wasm-cxx-shim` into upstream.
 
