@@ -95,8 +95,9 @@ def main():
                 # `cargo metadata`, which needs the workspace root for the
                 # crate's inherited Cargo.toml fields.
                 shutil.copytree(ROOT, case / "repo", ignore=shutil.ignore_patterns("target", ".git"))
-                mutate(case / "repo/crates/manifold-csg-sys/src/lib.rs", pattern, repl)
-                env["MANIFOLD_CSG_SYS_DIR"] = str(case / "repo/crates/manifold-csg-sys")
+                crate = case / "repo" / mod.pins.SYS.relative_to(ROOT)
+                mutate(crate / "src/lib.rs", pattern, repl)
+                env["MANIFOLD_CSG_SYS_DIR"] = str(crate)
             else:
                 shutil.copytree(headers, case / "headers")
                 mutate(case / "headers/manifold" / target, pattern, repl)
