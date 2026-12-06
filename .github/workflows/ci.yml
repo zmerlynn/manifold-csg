@@ -2,8 +2,9 @@ name: CI
 
 on:
   push:
-    # next carries the manifold 4.0 port, see docs/next-branch.md.
-    branches: [main, next]
+    # next carries the manifold 4.0 port, see docs/next-branch.md. 3.5 is
+    # cut from main when 4.0 merges there, and keeps publishing 3.5.x.
+    branches: [main, next, "3.5"]
   pull_request:
 
 env:
