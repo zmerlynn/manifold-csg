@@ -2,6 +2,10 @@
 name = "manifold3d-macros"
 description = "DEPRECATED: Use closures with the manifold3d crate instead. See the migration guide."
 version = "0.0.4"
+# Deprecated. Its last version stays on crates.io to point at the migration
+# guide, and it is never published again. See docs/next-branch.md, "Publish
+# guard".
+publish = false
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true

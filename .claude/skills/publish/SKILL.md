@@ -27,7 +27,9 @@ Run all checks before publishing. Stop on first failure.
 git status
 ```
 
-Must be on `main` with no uncommitted changes. Refuse to publish from a feature branch.
+Must be on `main` or `3.5` with no uncommitted changes. Refuse to publish from any other branch.
+
+`3.5` is cut from `main` when manifold 4.0 merges there (see `docs/plans/upstream-move.md`), and publishes 3.5.x sys and 0.4.x safe crates only. Its copy of this skill keeps the publish order below. On `3.5`, compare against the highest published 3.5.x / 0.4.x version, not crates.io's `max_version`, which will be 4.x / 0.5.x. Tag 3.5 releases from the `3.5` branch.
 
 ### 2. Build and test
 
@@ -156,7 +158,7 @@ gh release create v<version> --verify-tag --latest --title v<version> --notes-fi
 ```
 
 - `--verify-tag` fails if the tag does not exist rather than silently creating one.
-- Pass `--latest` explicitly. When backfilling several releases, the older ones need `--latest=false` so the newest keeps the marker.
+- Pass `--latest` explicitly. When backfilling several releases, the older ones need `--latest=false` so the newest keeps the marker. A 3.5.x release from the `3.5` branch also takes `--latest=false` once a 0.5 release exists.
 - Write the notes rather than relying on `--generate-notes`. Source them from the CHANGELOG entry and the merged PR bodies. Cover: what changed and whether it is additive or breaking, a usage snippet for anything with a non-obvious entry point (env vars, build levers), and credit by @handle to anyone who filed the issue or sent the fix.
 - Link migration guides by absolute URL, and match the existing releases' section layout (`### Additions`, `### Fixes`, `### Raw sys (...)`, `### Credit`, then the compare link).
 
@@ -170,7 +172,7 @@ gh release create v<version> --verify-tag --latest --title v<version> --notes-fi
 
 - **NEVER publish without explicit user confirmation** — dry run is the default mindset
 - **A release is not done until the GitHub Release exists.** crates.io and the tag are two of three steps; report the publish as incomplete until the release is cut.
-- Do NOT publish from a dirty working tree or a non-main branch
+- Do NOT publish from a dirty working tree or from any branch but `main` or `3.5`
 - Do NOT publish if tests or clippy fail
 - If any publish succeeds but a later one fails, report this clearly — published versions can only be yanked, not deleted. Common failure: facade fails because its canonical isn't indexed yet; retry after a delay.
 - Sys crate patch bumps must be semver-compatible (additions only)

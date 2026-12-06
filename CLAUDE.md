@@ -124,7 +124,7 @@ GitHub disables scheduled workflows in a public repo after 60 days without repos
 
 `next` carries the port to upstream manifold 4.0, pinned to an upstream master SHA, while `main` keeps shipping 3.5.x. [`docs/next-branch.md`](docs/next-branch.md) covers how it's maintained: the ruleset, which CI lanes run there, the publish guard, the two weekly workflows (`next-sync.yml` opens a main -> next PR that must be merged with a merge commit, and `next-upstream.yml` builds `next` against upstream master), the port order and the exit. Things to know when working on either branch:
 
-- Nothing publishes from `next`. Every published crate there has `publish = false`, and `scripts/check-publish-guard.py` (Format job) requires it on `next` and forbids it, along with pre-release versions, on `main`.
+- Nothing publishes from `next`. Every published crate there has `publish = false`, and `scripts/check-publish-guard.py` (Format job) requires it on `next` and forbids it, along with pre-release versions, on `main` and `3.5`. On `3.5` (cut from `main` when 4.0 merges, see `docs/plans/upstream-move.md`) it also requires the 3.5.x / 0.4.x versions. On every branch it checks that the `=` pins between the four crates name their targets' actual versions. `manifold3d-macros` is deprecated and `publish = false` everywhere.
 - Semver skips itself when the workspace version is a pre-release, and nix-offline skips itself off `main` while the pin isn't a release tag. Both key on the tree, not the branch name, so PRs stacked on `next` skip them too.
 - A fix that belongs on 3.5.x goes to `main`, and the weekly sync carries it to `next`. Don't cherry-pick it into `next` as well.
 
