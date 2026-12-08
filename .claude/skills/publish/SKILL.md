@@ -56,7 +56,7 @@ Version bumps happen at publish time, not in feature PRs. Read CLAUDE.md for the
   - **`manifold3d`** (workspace version): bump patch for additive changes, minor for breaking changes (pre-1.0, minor bumps can break).
   - **`manifold-csg-sys`** version must match the new `manifold3d-sys` version exactly (= pin).
   - **`manifold-csg`** inherits the workspace version, so bumps automatically. Its `manifold3d` dependency `=` pin must be updated to the new workspace version.
-  - Update `manifold3d`'s `manifold3d-sys` dependency version to match. Update `manifold-csg-sys`'s `manifold3d-sys` `=` pin and `manifold-csg`'s `manifold3d` `=` pin. `scripts/check-publish-guard.py` checks these pins.
+  - Set `manifold3d`'s `manifold3d-sys` dependency to `~<new sys version>` (for example `~4.0.100`, meaning `>=4.0.100, <4.1`). Not the bare version: `"4.0.100"` means any later 4.x, and upstream minors can break the C API. Not `~4.0` either, which would let Cargo pick an older sys crate without declarations the safe crate uses. `scripts/check-publish-guard.py` accepts `~<version>` or `=<version>`. Update `manifold-csg-sys`'s `manifold3d-sys` `=` pin and `manifold-csg`'s `manifold3d` `=` pin. `scripts/check-publish-guard.py` checks these pins.
 - Commit the version bumps on a branch, open a PR, and get it merged before proceeding. Branch protection requires this — you cannot push version bumps directly to main.
 
 ### 4. Carry-patch audit

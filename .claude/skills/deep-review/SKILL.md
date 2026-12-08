@@ -74,10 +74,10 @@ Precision is our key differentiator (f64/MeshGL64). Verify:
 
 ### 5. API Completeness
 
-We bind the complete manifold3d v3.4.1 C API (256 functions in `manifold3d-sys`). The review focus is on **maintaining** completeness and ensuring the safe layer covers everything useful.
+We bind the complete manifold3d C API at the pinned version (`python3 scripts/pins.py manifold`). `scripts/check-api-coverage.py` checks that every header function is declared and documented, and `scripts/check-abi.py` checks types and layouts. The review focus is on **maintaining** completeness and ensuring the safe layer covers everything useful.
 
 **Sys crate vs upstream header:**
-- Read the manifold3d C header (`manifoldc.h`, built during compilation at `target/*/build/manifold3d-sys-*/out/build/_deps/manifold-src/bindings/c/include/manifold/manifoldc.h`) and diff against `manifold3d-sys/src/lib.rs`
+- Read the manifold3d C header (`manifoldc.h`, built during compilation at `target/*/build/manifold3d-sys-*/out/manifold-src/bindings/c/include/manifold/manifoldc.h`) and diff against `manifold3d-sys/src/lib.rs`
 - If we've updated the pinned manifold version, check for newly added C API functions that need binding
 - Verify all function signatures still match the header (parameter types, return types) — ABI drift from upstream changes
 
