@@ -210,6 +210,16 @@ jobs:
       - name: Test
         run: cargo test --features nalgebra
 
+      # The pre-0.5.0 env var names must fail the build, not be ignored.
+      # Runs after Test, so the build script reruns on a cached build.
+      - name: Renamed env vars fail
+        if: runner.os == 'Linux'
+        run: |
+          if MANIFOLD_CSG_LIB_DIR=/nonexistent cargo build -p manifold3d-sys 2> err.txt; then
+            echo "::error::build succeeded with MANIFOLD_CSG_LIB_DIR set"; exit 1
+          fi
+          grep -q "MANIFOLD_CSG_LIB_DIR is now MANIFOLD3D_LIB_DIR" err.txt || { cat err.txt; exit 1; }
+
   test-no-parallel:
     name: Linux (no TBB)
     runs-on: ubuntu-latest
@@ -288,7 +298,7 @@ jobs:
           echo "flake links $linked, pins.py reads $pinned"
           test "$linked" = "$pinned"
 
-      # Exercises the MANIFOLD_CSG_LIB_DIR offline hatch (issue #49): the
+      # Exercises the MANIFOLD3D_LIB_DIR offline hatch (issue #49): the
       # devShell links a `manifold` at exactly MANIFOLD_VERSION
       # (nixpkgs' cached one when it matches, else built from the pinned tag
       # in the Nix sandbox; see flake.nix), so build.rs skips the clone AND

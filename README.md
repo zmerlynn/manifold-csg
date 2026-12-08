@@ -118,10 +118,10 @@ cargo test --features nalgebra   # runs the test suite
 ### Offline / pre-built manifold
 
 For sandboxed or airgapped builders (Nix, restricted CI) that can't run the
-initial clone, set `MANIFOLD_CSG_LIB_DIR` to a directory holding a pre-built
+initial clone, set `MANIFOLD3D_LIB_DIR` to a directory holding a pre-built
 manifold install (`libmanifoldc` + `libmanifold`, e.g. `${pkgs.manifold}/lib`).
 This skips the clone *and* the C++ compile entirely. Set
-`MANIFOLD_CSG_LIB_KIND=static` if the install is static (default is `dylib`).
+`MANIFOLD3D_LIB_KIND=static` if the install is static (default is `dylib`).
 The pre-built manifold must match the pinned upstream version and be built with
 the C bindings. For the default `dylib` kind, the directory must
 also be on the runtime library search path (rpath / `LD_LIBRARY_PATH`); under
@@ -133,7 +133,7 @@ Packaging a crate that depends on this one, with Nix:
 buildRustPackage {
   # ...
   buildInputs = [ pkgs.manifold ];               # rpath; NEEDED pulls tbb (and clipper2 for 3.x)
-  MANIFOLD_CSG_LIB_DIR = "${pkgs.manifold}/lib"; # skips the clone and cmake
+  MANIFOLD3D_LIB_DIR = "${pkgs.manifold}/lib"; # skips the clone and cmake
 }
 ```
 
@@ -147,7 +147,7 @@ libraries are present but cannot check their version.
 
 A repo-root `flake.nix` wires the same thing up as a devShell for working on
 this repo: `nix develop` drops you into a shell that links `manifold` via
-`MANIFOLD_CSG_LIB_DIR`, so `cargo build` / `cargo test` skip the manifold3d
+`MANIFOLD3D_LIB_DIR`, so `cargo build` / `cargo test` skip the manifold3d
 clone and C++ compile entirely. It links exactly the pinned version: nixpkgs'
 prebuilt one when the locked nixpkgs ships it, otherwise one built from the
 pinned tag.

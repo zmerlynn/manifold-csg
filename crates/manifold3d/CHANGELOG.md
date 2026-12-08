@@ -24,6 +24,11 @@ Tracks upstream manifold master on its way to 4.0. Not published yet. See the
 - Emscripten users who read `DEP_MANIFOLD_LINK_ARGS` need a direct
   `manifold3d-sys` dependency. The `manifold-csg-sys` facade has no `links`
   key, so Cargo does not pass the variable through it.
+- The build env vars are renamed: `MANIFOLD_CSG_LIB_DIR` is now
+  `MANIFOLD3D_LIB_DIR`, and likewise `MANIFOLD3D_LIB_KIND` and
+  `MANIFOLD3D_NO_SCCACHE`. There is no fallback. If an old name is set, the
+  build fails with a message naming the new one, so an upgrade never quietly
+  builds the bundled C++ instead of linking your library.
 
 ### Removed or changed API (fails to compile)
 

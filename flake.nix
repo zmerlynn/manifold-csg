@@ -7,7 +7,7 @@
   };
 
   # This flake targets the *offline* build path (issue #49): it links a
-  # pre-built `manifold` via the crate's `MANIFOLD_CSG_LIB_DIR` escape hatch
+  # pre-built `manifold` via the crate's `MANIFOLD3D_LIB_DIR` escape hatch
   # instead of letting build.rs clone + compile manifold3d.
   #
   # The manifold it links always matches MANIFOLD_VERSION in
@@ -131,7 +131,7 @@
             pkgs.rustc
             pkgs.clippy
             pkgs.rustfmt
-            # cmake isn't invoked on the MANIFOLD_CSG_LIB_DIR path (build.rs
+            # cmake isn't invoked on the MANIFOLD3D_LIB_DIR path (build.rs
             # returns before any cmake call), but keep it available for anyone
             # who unsets the override and falls back to the from-source build.
             pkgs.cmake
@@ -139,7 +139,7 @@
 
           # Drive the crate's offline hatch: link the pinned prebuilt manifold,
           # skipping the clone + C++ compile entirely.
-          MANIFOLD_CSG_LIB_DIR = manifoldLib;
+          MANIFOLD3D_LIB_DIR = manifoldLib;
           # dylib kind needs the lib dir on the runtime search path too.
           LD_LIBRARY_PATH = manifoldLib;
 
@@ -151,7 +151,7 @@
               else
                 "nixpkgs has ${pkgs.manifold.version}; built from the pinned tag"
             })"
-            echo "  (offline build via MANIFOLD_CSG_LIB_DIR - no manifold3d clone/compile)"
+            echo "  (offline build via MANIFOLD3D_LIB_DIR - no manifold3d clone/compile)"
           '';
         };
       }
