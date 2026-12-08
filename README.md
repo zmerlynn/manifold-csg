@@ -287,5 +287,8 @@ Notes:
 
 ## License
 
-Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or
-[MIT license](LICENSE-MIT) at your option.
+Licensed under the [Apache License, Version 2.0](LICENSE-APACHE), matching
+upstream manifold, from 0.5.0 for the safe crates (`manifold3d`,
+`manifold-csg`) and 4.0.0 for the sys crates (`manifold3d-sys`,
+`manifold-csg-sys`). Earlier releases of all four (0.4.x and before, 3.5.x
+and before) stay available under Apache-2.0 OR MIT.

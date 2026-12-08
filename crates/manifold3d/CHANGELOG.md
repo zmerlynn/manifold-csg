@@ -14,6 +14,8 @@ Tracks upstream manifold master on its way to 4.0. Not published yet. See the
 
 ### Renamed
 
+- The license is Apache-2.0 only, matching upstream manifold, for all four
+  crates (sys from 4.0.0). Earlier releases keep Apache-2.0 OR MIT.
 - The code moves to `manifold3d` and `manifold3d-sys`, matching upstream's
   PyPI name. `manifold-csg` and `manifold-csg-sys` keep shipping as facades
   that re-export them at the same versions, so `manifold-csg = "0.5"` still
