@@ -138,10 +138,7 @@ buildRustPackage {
 ```
 
 nixpkgs' `manifold` tracks the upstream tag, and a release of this crate pins
-the same version, so the two line up without extra work. On the `next` branch,
-which pins an upstream master commit, no nixpkgs `manifold` matches and the
-repo's `flake.nix` does not evaluate, so build manifold at the pinned commit
-yourself. If you pin an older nixpkgs,
+the same version, so the two line up without extra work. If you pin an older nixpkgs,
 check that its `manifold` still matches: `build.rs` validates that the
 libraries are present but cannot check their version.
 

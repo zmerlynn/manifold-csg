@@ -254,10 +254,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # next pins an upstream master SHA until upstream tags 4.0, and
-      # flake.nix fetches pinnedSrc by tag, so the flake can't evaluate
-      # there. Skip off main (next and branches stacked on it) while the
-      # pin isn't a release tag. On main a SHA pin should still fail below.
+      # flake.nix fetches pinnedSrc by tag, so the flake can't evaluate a SHA
+      # pin. Skip off main (next and branches stacked on it) while the pin
+      # isn't a release tag. On main a SHA pin should still fail below.
       - name: Gate
         id: gate
         run: |

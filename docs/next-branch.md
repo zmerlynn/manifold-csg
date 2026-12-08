@@ -1,6 +1,6 @@
 # The `next` branch
 
-`next` carries the port to upstream manifold 4.0 while `main` keeps shipping 3.5.x patch releases. It tracks upstream master by commit SHA until upstream tags 4.0. Nothing is published from it. This doc is how it is maintained. When the port merges to `main`, the exit steps at the end remove `next` and this doc. The move of the bindings into elalish/manifold, which follows the 4.0 release, is planned in [`docs/plans/upstream-move.md`](https://github.com/zmerlynn/manifold-csg/blob/main/docs/plans/upstream-move.md) (on `main`).
+`next` carries the port to upstream manifold 4.0 while `main` keeps shipping 3.5.x patch releases. It pins upstream's `v4.0.0` tag. Nothing is published from it. This doc is how it is maintained. When the port merges to `main`, the exit steps at the end remove `next` and this doc. The move of the bindings into elalish/manifold, which follows the 4.0 release, is planned in [`docs/plans/upstream-move.md`](https://github.com/zmerlynn/manifold-csg/blob/main/docs/plans/upstream-move.md) (on `main`).
 
 ## Why a branch
 
@@ -19,7 +19,7 @@ That's too much to land on `main` piece by piece without blocking 3.5.x releases
 
 - **PRs only.** A ruleset protects `next` against deletion and force-push, and requires PRs with the required checks below. It doesn't require linear history, so sync PRs can be merged with a merge commit. Strict up-to-date is off.
 - **Merge commits are allowed in the repo for `next`'s sake.** The `main` ruleset still allows only squash and rebase, so `main` stays linear. Port PRs into `next` can be squashed. Sync PRs from `main` must be merged with a merge commit (see "Syncing with main").
-- **The pin is a master SHA.** Move it forward in its own PR into `next`, deliberately. The weekly upstream build (below) shows what a move would bring.
+- **The pin is upstream's `v4.0.0` tag.** It moved forward by master SHA until the tag. Any further move goes in its own PR into `next`. The weekly upstream build (below) still builds `next` against master.
 - **Versions are `0.5.0-dev` (workspace) and `3.99.100-dev` (sys crates).** At the exit the sys crates take upstream's version, `4.0.0` for upstream 4.0.0, as in section 5 of the upstream-move plan.
 
 ## Publish guard
@@ -36,7 +36,7 @@ Nothing should be publishable from `next` by accident. A `-dev` version doesn't 
 
 ## CI lanes on `next`
 
-`ci.yml` runs on PRs into `next` and on pushes to it. The Semver and nix-offline skips key on the version and the pin, not on the branch name, so PRs stacked on a port branch skip them too.
+`ci.yml` runs on PRs into `next` and on pushes to it. Semver skips itself while the workspace version is a pre-release, which keys on the tree, not the branch name, so PRs stacked on `next` skip it too. nix-offline runs on `next` now that the pin is a release tag.
 
 | Lane | On `next` |
 |---|---|
@@ -86,6 +86,7 @@ Each step is one or more PRs into `next`, and each leaves the branch building.
 2. **Test drift.** Re-check after each pin move. So far:
    - The move to master `2cac6b03` (upstream's C API cleanup for 4.0) brought API changes rather than drift: per-call `CircularQuality` replaced the global circular setters, normals always go in MeshGL channels 3-5 (the old index counted from after position), `RayHit` reports original and face IDs, the MeshGL options structs gained `struct_size`, and `Manifold::compose` went. The wasm-uu lane needed wasm-cxx-shim v0.8.0, which adds `abort` (upstream's `Vec` now aborts on a failed allocation), `nextafter`, and a `stderr`/`fprintf` that drop their output. A segment count passed to a partial `revolve` changed meaning, from divisions across the arc to a full-circle count. The CHANGELOG and migration guide cover them.
    - The move to master `f2ac962f` brought per-Manifold relative precision (`with_precision` / `precision` replace the process-global setter, and built shapes and `MeshGL` input get float precision while `MeshGL64` input keeps `1e-12`), `remove_degenerates`, batch warps for Manifold and CrossSection, and upstream's error text in `CsgError`. Empty profiles now extrude, revolve and trim to an empty manifold with no error. No existing test needed a new expected number. The CHANGELOG and migration guide cover the behavioral changes.
+   - The move to `v4.0.0` brought `CrossSection::winding_number`, made `warp` drop smoothing tangents and capped input face IDs at `i32::MAX`.
    - Update expected numbers that change because of upstream kernel changes (boolean tie-breaking, degenerate removal).
    - Note each one in the CHANGELOG's unreleased section and the migration guide. They compile cleanly but change output.
 3. **wasm-uu catch-up (done, #77).** wasm-cxx-shim v0.6.0 tested the `next` pin of the time. v0.8.0 now builds the current pin. Building manifold master against the shim needed `frexp`/`fmod` in its libm, a fake advancing `steady_clock::now()`, `__throw_system_error` and an adapted `std::pmr` pool in the reference `libcxx-extras.cpp`, and a `<mutex>` stub that reuses libc++'s own lock types; both repos dropped Clipper2 from the wasm build. Codex adversarial reviews of the shim change and of `main...next` found real issues, fixed in the shim PR and in #76.
@@ -97,8 +98,8 @@ Each step is one or more PRs into `next`, and each leaves the branch building.
 
 The upstream-move plan ships 4.0 from this repo first, then moves the bindings. Its phases 1 and 2 are the exit:
 
-1. Before the tag, land phase 1 on `next`: `manifold3d` / `manifold3d-sys` become the real crates and the `manifold-csg` names facades, the env vars are renamed, and the license becomes Apache-2.0.
-2. When upstream tags 4.0.0, pin the tag. `nix-offline` then runs on `next` again, after updating `pinnedSrc` in `flake.nix` as for any pin bump.
+1. Done: phase 1 landed on `next`. `manifold3d` / `manifold3d-sys` are the real crates and the `manifold-csg` names facades, the env vars are renamed, and the license is Apache-2.0.
+2. Done: `next` pins `v4.0.0`, with `pinnedSrc` in `flake.nix` to match, so `nix-offline` runs on `next` again.
 3. Tag the tip of `next` as `next-history` so the per-step history survives. A PR into `next` cannot drop `publish = false`, since the guard requires it there. So cut an exit branch from `next-history`, remove `publish = false` and the `-dev` suffixes on it, and open that branch into `main`. The guard fails it on `main` if either is left. Squash it, since `main` allows only squash and rebase. Before the merge, cut a `3.5` branch from `main` in case 3.5.x needs another patch.
 4. Release `manifold3d-sys` 4.0.0 and `manifold3d` 0.5.0, then the facades, with the migration guide.
 5. Clean up:

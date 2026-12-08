@@ -91,7 +91,10 @@ impl<'a> MeshGLOptions<'a> {
     /// between triangles with different face IDs, and the IDs carry through
     /// to outputs.
     ///
-    /// The slice must have one entry per triangle.
+    /// The slice must have one entry per triangle. Each ID must be at most
+    /// `i32::MAX`. A larger one is accepted here, but building a
+    /// [`Manifold`](crate::Manifold) from the mesh then fails with
+    /// `InvalidConstruction`.
     #[must_use]
     pub const fn face_id(mut self, face_id: &'a [u32]) -> Self {
         self.face_id = Some(face_id);
@@ -178,7 +181,10 @@ impl<'a> MeshGL64Options<'a> {
     /// between triangles with different face IDs, and the IDs carry through
     /// to outputs.
     ///
-    /// The slice must have one entry per triangle.
+    /// The slice must have one entry per triangle. Each ID must be at most
+    /// `i32::MAX`. A larger one is accepted here, but building a
+    /// [`Manifold`](crate::Manifold) from the mesh then fails with
+    /// `InvalidConstruction`.
     #[must_use]
     pub const fn face_id(mut self, face_id: &'a [u64]) -> Self {
         self.face_id = Some(face_id);

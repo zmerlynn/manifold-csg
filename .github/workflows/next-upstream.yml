@@ -121,6 +121,8 @@ jobs:
           # master's header.
           CLANG=clang-18 python3 scripts/abi/selftest.py
 
+      # manifold_version_matches_the_pin checks the pinned version, which this
+      # lane deliberately replaces with master's.
       - name: Test
         if: ${{ !cancelled() && steps.next.outputs.exists == 'true' }}
-        run: cargo test --features nalgebra
+        run: cargo test --features nalgebra -- --skip manifold_version_matches_the_pin

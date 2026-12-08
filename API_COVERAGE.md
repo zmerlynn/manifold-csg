@@ -157,6 +157,7 @@ and frees it, so the vector accessors are internal.
 | `manifold_cross_section_warp` | [`CrossSection::warp`](crates/manifold3d/src/cross_section.rs) |
 | `manifold_cross_section_warp_batch` | [`CrossSection::warp_batch`](crates/manifold3d/src/cross_section.rs) |
 | `manifold_cross_section_area` | [`CrossSection::area`](crates/manifold3d/src/cross_section.rs) |
+| `manifold_cross_section_winding_number` | [`CrossSection::winding_number`](crates/manifold3d/src/cross_section.rs) |
 | `manifold_cross_section_num_vert` | [`CrossSection::num_vert`](crates/manifold3d/src/cross_section.rs) |
 | `manifold_cross_section_num_contour` | [`CrossSection::num_contour`](crates/manifold3d/src/cross_section.rs) |
 | `manifold_cross_section_is_empty` | [`CrossSection::is_empty`](crates/manifold3d/src/cross_section.rs) |
@@ -380,7 +381,7 @@ otherwise (`Not used`, `Not wrapped`).
 | Manifold hull/decompose/mesh | 10 | 0 | 0 |
 | Ray casting | 1 | 2 | 0 |
 | CrossSection construction & booleans | 20 | 0 | 0 |
-| CrossSection transforms & queries | 15 | 0 | 0 |
+| CrossSection transforms & queries | 16 | 0 | 0 |
 | MeshGL/MeshGL64 | 40 | 20 | 2 |
 | Triangulation | 1 | 2 | 0 |
 | Quality and globals | 4 | 0 | 0 |
@@ -390,9 +391,9 @@ otherwise (`Not used`, `Not wrapped`).
 | Vector containers | 0 | 10 | 4 |
 | ExecutionContext (cancel/progress + factories) | 8 | 0 | 0 |
 | Delete | 0 | 13 | 0 |
-| **Total** | **189** | **52** | **9** |
+| **Total** | **190** | **52** | **9** |
 
-189 + 52 + 9 = 250, matching the sys crate's 250 declarations.
+190 + 52 + 9 = 251, matching the sys crate's 251 declarations.
 
 "Bound, unused" means the function is declared in `manifold3d-sys` but the
 safe crate never calls it: vector and polygon operations with no safe-API

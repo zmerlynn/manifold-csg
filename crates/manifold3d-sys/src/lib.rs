@@ -1348,6 +1348,11 @@ unsafe extern "C" {
     // ── CrossSection queries ────────────────────────────────────────────
 
     pub fn manifold_cross_section_area(cs: *const ManifoldCrossSection) -> f64;
+    pub fn manifold_cross_section_winding_number(
+        cs: *const ManifoldCrossSection,
+        x: f64,
+        y: f64,
+    ) -> c_int;
     pub fn manifold_cross_section_num_vert(cs: *const ManifoldCrossSection) -> usize;
     pub fn manifold_cross_section_num_contour(cs: *const ManifoldCrossSection) -> usize;
     pub fn manifold_cross_section_is_empty(cs: *const ManifoldCrossSection) -> c_int;

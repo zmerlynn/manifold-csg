@@ -31,7 +31,7 @@ use std::sync::OnceLock;
 /// comment, and declared only once. `flake.nix` and `scripts/pins.py` read
 /// the pin by matching that exact line and fail on anything else. The
 /// nix-offline CI lane fails if they disagree.
-pub(crate) const MANIFOLD_VERSION: &str = "f2ac962fe30b25f4fc497b0297f444da93189ea0";
+pub(crate) const MANIFOLD_VERSION: &str = "v4.0.0";
 
 /// `--parallel <N>` for `cmake --build`: `CMAKE_BUILD_PARALLEL_LEVEL` if set,
 /// to throttle only the C++ build, otherwise cargo's `NUM_JOBS`.

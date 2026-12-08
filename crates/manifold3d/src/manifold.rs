@@ -1179,6 +1179,14 @@ impl Manifold {
     /// Apply a warp function to deform each vertex.
     ///
     /// The closure receives `(x, y, z)` and returns `[x', y', z']`.
+    ///
+    /// The result has no smoothing tangents and no recorded-normal run
+    /// flags, so later refinement does not use directions from the old
+    /// surface. Property values, including earlier normals, are kept. Call
+    /// [`calculate_normals`](Self::calculate_normals) and
+    /// [`smooth_by_normals`](Self::smooth_by_normals) after warping to
+    /// smooth again, or use [`transform`](Self::transform) for an affine
+    /// change that should keep them.
     #[must_use]
     pub fn warp<F>(&self, f: F) -> Self
     where
@@ -1248,6 +1256,9 @@ impl Manifold {
     /// copy. For an errored manifold the closure is not called and the
     /// result keeps the error. A non-finite position gives an empty result
     /// with [`NonFiniteVertex`](manifold3d_sys::ManifoldError::NonFiniteVertex).
+    ///
+    /// Like [`warp`](Self::warp), it drops smoothing tangents and
+    /// recorded-normal run flags but keeps property values.
     ///
     /// This crosses the FFI boundary once instead of once per vertex, and
     /// lets the closure see every vertex together.

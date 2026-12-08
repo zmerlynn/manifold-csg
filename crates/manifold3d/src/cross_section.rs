@@ -447,6 +447,16 @@ impl CrossSection {
         unsafe { manifold_cross_section_area(self.ptr) }
     }
 
+    /// Winding number of this cross-section around the point `(x, y)`: 1 for
+    /// a point inside and 0 for a point outside, including in a hole. A
+    /// point on the boundary, or within rounding of it, may give either. A
+    /// non-finite point gives 0.
+    #[must_use]
+    pub fn winding_number(&self, x: f64, y: f64) -> i32 {
+        // SAFETY: self.ptr is valid (invariant).
+        unsafe { manifold_cross_section_winding_number(self.ptr, x, y) }
+    }
+
     /// Number of vertices.
     #[must_use]
     pub fn num_vert(&self) -> usize {
