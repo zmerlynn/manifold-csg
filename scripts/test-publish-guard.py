@@ -5,7 +5,7 @@ Copies the guard and every manifest into a temp tree, applies one change at a
 time, and requires the guard's verdict and, for a failure, a message naming
 the problem. The copy is first normalized to a releasable 3.5.x / 0.4.x
 state (no `publish = false`, plain versions, exact pins), so the test runs
-the same on main and next, and that normalized tree must pass on main and
+the same on main and 3.5, and that normalized tree must pass on main and
 3.5 before any mutation, so a mutation cannot "pass" because the tree was
 already broken.
 
@@ -193,7 +193,6 @@ def main():
             ("wrong facade pin inherited from the workspace", inherited(facade_sys, canon_sys, f'{{ path = "crates/{canon_sys}", version = "{SYS_V}" }}', replace=True), "main", True, "does not match"),
             ("extra edge inherited through an alias", inherited(canon_sys, "rogue", f'{{ package = "{canon_safe}", path = "crates/{canon_safe}", version = "={SAFE_V}" }}', table="dev-dependencies"), "main", True, "must not depend"),
             ("macros publishable", macros_publishable, "main", True, "deprecated"),
-            ("published crates on next", lambda t: None, "next", True, "needs `publish = false` on next"),
         ]
         if not (base / "crates/manifold3d-macros").exists():
             cases = [c for c in cases if c[0] != "macros publishable"]

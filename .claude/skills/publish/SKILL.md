@@ -7,8 +7,8 @@ user-invocable: true
 # Publish
 
 Publish our 4 crates to crates.io with pre-flight validation. The workspace
-has two canonical crates (`manifold-csg-sys`, `manifold-csg`) and two thin
-facade re-exports (`manifold3d-sys`, `manifold3d`) under the same version
+has two canonical crates (`manifold3d-sys`, `manifold3d`) and two thin
+facade re-exports (`manifold-csg-sys`, `manifold-csg`) under the same version
 numbers. Facades always ship in lockstep with their canonical counterparts
 via `=` version pins.
 
@@ -29,7 +29,7 @@ git status
 
 Must be on `main` or `3.5` with no uncommitted changes. Refuse to publish from any other branch.
 
-`3.5` is cut from `main` when manifold 4.0 merges there (see `docs/plans/upstream-move.md`), and publishes 3.5.x sys and 0.4.x safe crates only. Its copy of this skill keeps the publish order below. On `3.5`, compare against the highest published 3.5.x / 0.4.x version, not crates.io's `max_version`, which will be 4.x / 0.5.x once 0.5.0 ships. Use the sparse index instead of the commands in step 3 (it lists every version, one JSON object per line, and needs no User-Agent). Yanked versions count, because a yanked number can never be published again:
+`3.5` was cut from `main` before manifold 4.0 merged (see `docs/plans/upstream-move.md`), and publishes 3.5.x sys and 0.4.x safe crates only. Its own copy of this skill keeps the old publish order, with the `manifold-csg` names canonical. Use that copy there, not this one. On `3.5`, compare against the highest published 3.5.x / 0.4.x version, not crates.io's `max_version`, which will be 4.x / 0.5.x once 0.5.0 ships. Use the sparse index instead of the commands in step 3 (it lists every version, one JSON object per line, and needs no User-Agent). Yanked versions count, because a yanked number can never be published again:
 ```sh
 for c in ma/ni/manifold-csg-sys:3.5. ma/ni/manifold-csg:0.4.; do
   curl -sS "https://index.crates.io/${c%%:*}" | python3 -c "import json,sys; p=sys.argv[1]; v=[json.loads(l) for l in sys.stdin]; print(max((x['vers'] for x in v if x['vers'].startswith(p)), key=lambda s: tuple(map(int, s.split('.')))))" "${c##*:}"
@@ -51,29 +51,29 @@ Version bumps happen at publish time, not in feature PRs. Read CLAUDE.md for the
   ```sh
   # crates.io rejects curl's default User-Agent; it wants one that identifies the caller
   UA="manifold-csg-publish (+https://github.com/$(gh api user --jq .login))"
-  curl -sS -A "$UA" https://crates.io/api/v1/crates/manifold-csg     | python3 -c "import json,sys; print(json.load(sys.stdin)['crate']['max_version'])"
-  curl -sS -A "$UA" https://crates.io/api/v1/crates/manifold-csg-sys | python3 -c "import json,sys; print(json.load(sys.stdin)['crate']['max_version'])"
+  curl -sS -A "$UA" https://crates.io/api/v1/crates/manifold3d     | python3 -c "import json,sys; print(json.load(sys.stdin)['crate']['max_version'])"
+  curl -sS -A "$UA" https://crates.io/api/v1/crates/manifold3d-sys | python3 -c "import json,sys; print(json.load(sys.stdin)['crate']['max_version'])"
   ```
-  Without the `-A`, crates.io returns an error body and the `['crate']` lookup dies with a `KeyError`, which reads like a network blip, not a blocked request. If it fails anyway, the sparse index needs no User-Agent: `curl -sS https://index.crates.io/ma/ni/manifold-csg` (one JSON object per line, last is newest).
+  Without the `-A`, crates.io returns an error body and the `['crate']` lookup dies with a `KeyError`, which reads like a network blip, not a blocked request. If it fails anyway, the sparse index needs no User-Agent: `curl -sS https://index.crates.io/ma/ni/manifold3d` (one JSON object per line, last is newest).
   If the in-repo version is already ahead of the published version, it's pre-bumped — DO NOT bump again. Subsequent feature PRs ride into the pre-bumped version. (Pitfall: assuming the workspace version is the published version. They diverge whenever a PR includes its own bump, which CLAUDE.md says PRs "usually should" do.)
 - If not already bumped:
-  - **`manifold-csg-sys`**: bump the patch component (e.g., `3.4.102` → `3.4.103`) whenever the upstream contents differ from the last publish — pinned commit changed, carry-patches added/removed, or FFI declarations changed. If the upstream major.minor changed (new manifold3d release), update major.minor accordingly.
-  - **`manifold-csg`** (workspace version): bump patch for additive changes, minor for breaking changes (pre-1.0, minor bumps can break).
-  - **`manifold3d-sys`** version must match the new `manifold-csg-sys` version exactly (= pin).
-  - **`manifold3d`** inherits the workspace version, so bumps automatically. Its `manifold-csg` dependency `=` pin must be updated to the new workspace version.
-  - Update `manifold-csg`'s `manifold-csg-sys` dependency version to match. Update `manifold3d-sys`'s `manifold-csg-sys` `=` pin and `manifold3d`'s `manifold-csg` `=` pin.
+  - **`manifold3d-sys`**: its version is `{upstream major}.{upstream minor}.{100 * upstream patch + n}`. A new upstream release resets it (upstream 4.0.0 is `4.0.0`, 4.0.1 is `4.0.100`, 4.1.0 is `4.1.0`). Bump `n` when the sys crate changes on the same upstream tree: FFI declarations, the build script, or carry-patches.
+  - **`manifold3d`** (workspace version): bump patch for additive changes, minor for breaking changes (pre-1.0, minor bumps can break).
+  - **`manifold-csg-sys`** version must match the new `manifold3d-sys` version exactly (= pin).
+  - **`manifold-csg`** inherits the workspace version, so bumps automatically. Its `manifold3d` dependency `=` pin must be updated to the new workspace version.
+  - Set `manifold3d`'s `manifold3d-sys` dependency to `~<new sys version>` (for example `~4.0.100`, meaning `>=4.0.100, <4.1`). Not the bare version: `"4.0.100"` means any later 4.x, and upstream minors can break the C API. Not `~4.0` either, which would let Cargo pick an older sys crate without declarations the safe crate uses. `scripts/check-publish-guard.py` accepts `~<version>` or `=<version>`. Update `manifold-csg-sys`'s `manifold3d-sys` `=` pin and `manifold-csg`'s `manifold3d` `=` pin. `scripts/check-publish-guard.py` checks these pins.
 - Commit the version bumps on a branch, open a PR, and get it merged before proceeding. Branch protection requires this — you cannot push version bumps directly to main.
 
 ### 4. Carry-patch audit
 
-For each patch in `crates/manifold-csg-sys/patches/`:
+For each patch in `crates/manifold3d-sys/patches/`:
 - Check if the upstream PR has been merged (use `gh api`)
 - If merged AND included in our pinned commit, warn that the patch can be removed
 - If the patch fails to apply during build, stop — the pin and patches are inconsistent
 
 ### 5. Release notes
 
-`crates/manifold-csg/CHANGELOG.md` must have an entry for the version being published. It ships inside the tarball, so it is the only release note a vendored consumer ever sees. See CLAUDE.md for what belongs in it, especially the rule about flagging silent behavioral changes.
+`crates/manifold3d/CHANGELOG.md` must have an entry for the version being published. It ships inside the tarball, so it is the only release note a vendored consumer ever sees. See CLAUDE.md for what belongs in it, especially the rule about flagging silent behavioral changes.
 
 If the entry is missing, add it in the same PR as the version bump (step 3). Do not publish without it.
 
@@ -84,10 +84,10 @@ Tagging and the GitHub Release happen after publishing, in Post-publish.
 Run a dry run for each crate in publish order:
 
 ```
-cargo publish --dry-run -p manifold-csg-sys
 cargo publish --dry-run -p manifold3d-sys
-cargo publish --dry-run -p manifold-csg
+cargo publish --dry-run -p manifold-csg-sys
 cargo publish --dry-run -p manifold3d
+cargo publish --dry-run -p manifold-csg
 ```
 
 Facade dry runs will fail if their canonical counterparts aren't already on crates.io at the expected version — this is expected for first publish and version bumps. The real dry-run validation for facades happens after their canonical is published.
@@ -95,13 +95,13 @@ Facade dry runs will fail if their canonical counterparts aren't already on crat
 For each crate, check:
 - **Crate size** — warn if over 500KB (we don't vendor C++ source, so it should be small)
 - **File list** — `cargo package --list -p <crate>` — verify no secrets, build artifacts, or unnecessary files are included
-- **License files** — `LICENSE-APACHE` and `LICENSE-MIT` must be present
+- **License files** — `LICENSE-APACHE` must be present (Apache-2.0 only from 0.5.0 for the safe crates and 4.0.0 for the sys crates)
 
 ### 7. docs.rs build simulation
 
 ```
 DOCS_RS=1 cargo doc --no-deps --features nalgebra \
-  -p manifold-csg-sys -p manifold-csg -p manifold3d-sys -p manifold3d
+  -p manifold3d-sys -p manifold3d -p manifold-csg-sys -p manifold-csg
 ```
 
 Must build without errors. docs.rs runs with `--network=none`, so `build.rs` must detect `DOCS_RS` and skip the C clone/build.
@@ -109,7 +109,7 @@ Must build without errors. docs.rs runs with `--network=none`, so `build.rs` mus
 ### 8. API stability check
 
 Before first publish or any version where the public API changed:
-- List all `pub` items in `manifold-csg` — are any provisional or likely to change?
+- List all `pub` items in `manifold3d` — are any provisional or likely to change?
 - Flag return types that lock us in (e.g., `Vec<f64>` vs a newtype)
 - Remind: once published, the API is semver-locked. For pre-1.0 crates (`0.x.y`), minor bumps (`0.1.0` → `0.2.0`) can contain breaking changes, but patch bumps (`0.1.0` → `0.1.1`) must be backwards-compatible. Post-1.0, breaking changes require a major bump.
 
@@ -129,25 +129,25 @@ Only after all checks pass. **Always get explicit user confirmation before runni
 
 Dependencies must reach crates.io before their dependents:
 
-1. `manifold-csg-sys` (no internal deps)
-2. `manifold3d-sys` (facade of `manifold-csg-sys`)
-3. `manifold-csg` (depends on `manifold-csg-sys`)
-4. `manifold3d` (facade of `manifold-csg`)
+1. `manifold3d-sys` (no internal deps)
+2. `manifold-csg-sys` (facade of `manifold3d-sys`)
+3. `manifold3d` (depends on `manifold3d-sys`)
+4. `manifold-csg` (facade of `manifold3d`)
 
 Between each publish, crates.io may take a moment to index the new version. If the next publish fails with "no matching package", wait and retry.
 
 ```
-cargo publish -p manifold-csg-sys
 cargo publish -p manifold3d-sys
-cargo publish -p manifold-csg
+cargo publish -p manifold-csg-sys
 cargo publish -p manifold3d
+cargo publish -p manifold-csg
 ```
 
 ### Post-publish
 
 A publish is not finished when `cargo publish` returns. Users watching the repo see the Releases page, not crates.io, so skipping the release step means the feature looks unshipped no matter what is on crates.io. This has actually happened here: v0.3.1 through v0.3.3 were published and tagged but had no GitHub Release for two months, and the reporter on #49 asked for a "release bump" for a feature that had been live since 0.3.1.
 
-**1. Tag.** Use the `manifold-csg` version number; facades share the workspace version.
+**1. Tag.** Use the `manifold3d` version number; facades share the workspace version.
 
 ```
 git tag -a v<version> -m "Release <version>"

@@ -11,7 +11,7 @@ Run a thorough code review of the manifold-csg workspace. Check all `crates/` so
 ## Arguments
 
 - No arguments: review the entire codebase
-- A file path or glob: review only matching files (e.g., `crates/manifold-csg/src/manifold.rs`)
+- A file path or glob: review only matching files (e.g., `crates/manifold3d/src/manifold.rs`)
 - `since release`: review only files changed since the last release tag (use `git diff --name-only $(git describe --tags --abbrev=0)..HEAD -- '*.rs'` to get the list)
 - `staged`: review only staged files (`git diff --cached --name-only -- '*.rs'`)
 - `branch`: review only files changed on the current branch vs `main` (`git diff --name-only main...HEAD -- '*.rs'`)
@@ -74,18 +74,18 @@ Precision is our key differentiator (f64/MeshGL64). Verify:
 
 ### 5. API Completeness
 
-We bind the complete manifold3d v3.4.1 C API (256 functions in `manifold-csg-sys`). The review focus is on **maintaining** completeness and ensuring the safe layer covers everything useful.
+We bind the complete manifold3d C API at the pinned version (`python3 scripts/pins.py manifold`). `scripts/check-api-coverage.py` checks that every header function is declared and documented, and `scripts/check-abi.py` checks types and layouts. The review focus is on **maintaining** completeness and ensuring the safe layer covers everything useful.
 
 **Sys crate vs upstream header:**
-- Read the manifold3d C header (`manifoldc.h`, built during compilation at `target/*/build/manifold-csg-sys-*/out/build/_deps/manifold-src/bindings/c/include/manifold/manifoldc.h`) and diff against `manifold-csg-sys/src/lib.rs`
+- Read the manifold3d C header (`manifoldc.h`, built during compilation at `target/*/build/manifold3d-sys-*/out/manifold-src/bindings/c/include/manifold/manifoldc.h`) and diff against `manifold3d-sys/src/lib.rs`
 - If we've updated the pinned manifold version, check for newly added C API functions that need binding
 - Verify all function signatures still match the header (parameter types, return types) — ABI drift from upstream changes
 
 **Safe wrapper coverage:**
-- For every function group bound in `manifold-csg-sys`, verify there is a corresponding safe method in `manifold-csg`. Flag sys-level functions that have no safe wrapper yet. Prioritize by usefulness.
+- For every function group bound in `manifold3d-sys`, verify there is a corresponding safe method in `manifold3d`. Flag sys-level functions that have no safe wrapper yet. Prioritize by usefulness.
 - Specifically check: are all callback-based APIs (warp, set_properties, level_set, write_obj) wrapped safely? These are the hardest to get right.
 - Are all MeshGL/MeshGL64 advanced accessors (merge, run_index, face_id, tangents) exposed through the safe `MeshGL`/`MeshGL64` types?
-- Are the quality globals (`set_min_circular_angle`, `set_circular_segments`, etc.) exposed? If so, are they documented as affecting global state?
+- Is circular quality (`CircularQuality`) accepted by every circular constructor, and do the docs say how a segment count maps to divisions?
 
 **Feature flag coverage:**
 - Does the `nalgebra` feature cover all methods that take/return geometric types (vectors, points, matrices)?
@@ -129,14 +129,14 @@ Assess the test suite:
 
 Verify the documentation artifacts are consistent with the code:
 
-**Examples (`crates/manifold-csg/examples/`):**
-- Do all examples compile and run without errors? (`cargo run -p manifold-csg --example basics`, etc.)
+**Examples (`crates/manifold3d/examples/`):**
+- Do all examples compile and run without errors? (`cargo run -p manifold3d --example basics`, etc.)
 - Do examples cover the main entry points: primitives, booleans, transforms, 2D cross-sections, extrusion, SDF, OBJ I/O, and threading?
 - Are examples free of `unwrap()` on fallible operations without explanation?
 - Do examples demonstrate idiomatic usage patterns that new users should follow?
 
 **API coverage table (`API_COVERAGE.md`):**
-- Does the table account for every function declared in `manifold-csg-sys/src/lib.rs`?
+- Does the table account for every function declared in `manifold3d-sys/src/lib.rs`?
 - Are the safe wrapper links accurate (correct file and line number)?
 - Are "Internal" and "Not wrapped" statuses correct?
 - Does the summary count match the detailed tables?
@@ -152,8 +152,8 @@ Verify the documentation artifacts are consistent with the code:
 Review everything a crate maintainer needs for correct, user-friendly publishing:
 
 **Versioning scheme (see CLAUDE.md):**
-- `manifold-csg-sys` version = `{upstream_major}.{upstream_minor}.{100+our_release}` (e.g., `3.4.100`). Verify the version matches the manifold3d tag pinned in `build.rs`.
-- `manifold-csg` version = standard semver (`0.x.y`), independent of upstream. Its dependency on `manifold-csg-sys` must pin the correct sys version.
+- `manifold3d-sys` version = `{upstream_major}.{upstream_minor}.{100 * upstream_patch + n}` (e.g., `4.0.0` for upstream v4.0.0, `4.0.101` for the first sys fix on v4.0.1). Verify the version matches the manifold3d tag pinned in `build.rs`.
+- `manifold3d` version = standard semver (`0.x.y`), independent of upstream. Its dependency on `manifold3d-sys` must pin the correct sys version.
 - When the manifold3d pin is bumped, the sys crate version MUST be updated to match. Flag any mismatch.
 
 **Cargo.toml correctness:**
@@ -174,7 +174,7 @@ Review everything a crate maintainer needs for correct, user-friendly publishing
 **Publishing readiness:**
 - `cargo publish --dry-run` for both crates — does it succeed?
 - Crate size — is the published crate reasonably small? (no vendored C++ source, no build artifacts)
-- License files — `LICENSE-APACHE` and `LICENSE-MIT` present and referenced in Cargo.toml
+- License files — `LICENSE-APACHE` present and the license field `Apache-2.0` (only, from 0.5.0 / sys 4.0.0)
 - `links = "manifold"` — will this conflict with other `-sys` crates linking the same library? Document how users should handle this.
 
 **Ecosystem & Cargo evolution:**

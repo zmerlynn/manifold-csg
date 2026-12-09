@@ -1,7 +1,7 @@
-# manifold-csg
+# manifold3d (Rust)
 
-[![crates.io](https://img.shields.io/crates/v/manifold-csg.svg)](https://crates.io/crates/manifold-csg)
-[![docs.rs](https://docs.rs/manifold-csg/badge.svg)](https://docs.rs/manifold-csg)
+[![crates.io](https://img.shields.io/crates/v/manifold3d.svg)](https://crates.io/crates/manifold3d)
+[![docs.rs](https://docs.rs/manifold3d/badge.svg)](https://docs.rs/manifold3d)
 [![CI](https://github.com/zmerlynn/manifold-csg/actions/workflows/ci.yml/badge.svg)](https://github.com/zmerlynn/manifold-csg/actions/workflows/ci.yml)
 
 Safe Rust bindings to the [manifold3d](https://github.com/elalish/manifold)
@@ -29,22 +29,22 @@ details on the underlying algorithms and behavior.
 
 ## What's included
 
-**`manifold-csg-sys`** provides raw FFI bindings to the manifold3d C API. If
+**`manifold3d-sys`** provides raw FFI bindings to the manifold3d C API. If
 you need direct C-level control, it's there.
 
-**`manifold-csg`** wraps the most commonly needed operations in safe Rust:
+**`manifold3d`** wraps the most commonly needed operations in safe Rust:
 
-- **3D solids** ([`Manifold`](crates/manifold-csg/src/manifold.rs)) — primitives
+- **3D solids** ([`Manifold`](crates/manifold3d/src/manifold.rs)) — primitives
   (cube, sphere, cylinder, tetrahedron), boolean operations (union, difference,
   intersection), transforms, convex hull, decomposition, Minkowski sum/difference,
   mesh refinement, smoothing, SDF level sets, warp deformation, and OBJ I/O
-- **2D regions** ([`CrossSection`](crates/manifold-csg/src/cross_section.rs)) —
-  primitives (square, circle, polygons), boolean operations, Clipper2-based
+- **2D regions** ([`CrossSection`](crates/manifold3d/src/cross_section.rs)) —
+  primitives (square, circle, polygons), boolean operations,
   geometric offset, convex hull, transforms, warp, and simplification
-- **Mesh data** ([`MeshGL64`](crates/manifold-csg/src/mesh.rs) /
-  [`MeshGL`](crates/manifold-csg/src/mesh.rs)) — f64 and f32 mesh types for
+- **Mesh data** ([`MeshGL64`](crates/manifold3d/src/mesh.rs) /
+  [`MeshGL`](crates/manifold3d/src/mesh.rs)) — f64 and f32 mesh types for
   getting data in and out
-- **Triangulation** ([`triangulate_polygons`](crates/manifold-csg/src/triangulation.rs))
+- **Triangulation** ([`triangulate_polygons`](crates/manifold3d/src/triangulation.rs))
   — constrained Delaunay triangulation of 2D polygons
 - **2D-to-3D** — extrude (with optional twist and scale) and revolve cross-sections
   into solids; slice solids back to cross-sections
@@ -56,7 +56,13 @@ to its safe wrapper (or noting where one doesn't exist yet).
 
 - **f64 by default.** Mesh I/O uses `MeshGL64` so you don't lose precision
   through f32 round-trips. f32 paths (`from_mesh_f32`, `to_mesh_f32`, `MeshGL`)
-  are available when you need them.
+  are available when you need them. Built shapes (`cube`, `sphere`,
+  `extrude`, ...) and `MeshGL` input start at a relative precision of
+  `f32::EPSILON`, though. Their epsilon is that times the largest absolute
+  coordinate, and it decides what later booleans treat as coplanar or
+  degenerate.
+  Call `.with_precision(Manifold::MIN_RELATIVE_PRECISION)` on an input for
+  double precision.
 - **`Send` + `Sync`.** All types can be moved across threads and shared for
   concurrent reads.
 - **Automatic memory management.** All C handles are freed via `Drop`. No manual
@@ -72,7 +78,7 @@ to its safe wrapper (or noting where one doesn't exist yet).
 ## Quick start
 
 ```rust
-use manifold_csg::{Manifold, CrossSection, JoinType};
+use manifold3d::{Manifold, CrossSection, JoinType};
 
 // 3D: drill a cylindrical hole through a cube
 let cube = Manifold::cube(20.0, 20.0, 20.0, true);
@@ -86,15 +92,16 @@ let expanded = section.offset(2.0, JoinType::Round, 2.0, 16);
 let solid = expanded.extrude(20.0);
 ```
 
-See the [`examples/`](crates/manifold-csg/examples/) directory for more
+See the [`examples/`](crates/manifold3d/examples/) directory for more
 complete, runnable examples.
 
 ## Crates
 
 | Crate | Description |
 |-------|-------------|
-| [`manifold-csg`](crates/manifold-csg/) | Safe Rust wrapper (start here) |
-| [`manifold-csg-sys`](crates/manifold-csg-sys/) | Raw FFI bindings to the full C API |
+| [`manifold3d`](crates/manifold3d/) | Safe Rust wrapper (start here) |
+| [`manifold3d-sys`](crates/manifold3d-sys/) | Raw FFI bindings to the full C API |
+| [`manifold-csg`](crates/manifold-csg/) / [`manifold-csg-sys`](crates/manifold-csg-sys/) | The same two crates under their names before 0.5.0. Each re-exports its `manifold3d` counterpart at the same version. |
 
 ## Build requirements
 
@@ -111,12 +118,12 @@ cargo test --features nalgebra   # runs the test suite
 ### Offline / pre-built manifold
 
 For sandboxed or airgapped builders (Nix, restricted CI) that can't run the
-initial clone, set `MANIFOLD_CSG_LIB_DIR` to a directory holding a pre-built
+initial clone, set `MANIFOLD3D_LIB_DIR` to a directory holding a pre-built
 manifold install (`libmanifoldc` + `libmanifold`, e.g. `${pkgs.manifold}/lib`).
 This skips the clone *and* the C++ compile entirely. Set
-`MANIFOLD_CSG_LIB_KIND=static` if the install is static (default is `dylib`).
+`MANIFOLD3D_LIB_KIND=static` if the install is static (default is `dylib`).
 The pre-built manifold must match the pinned upstream version and be built with
-the C bindings + cross-section. For the default `dylib` kind, the directory must
+the C bindings. For the default `dylib` kind, the directory must
 also be on the runtime library search path (rpath / `LD_LIBRARY_PATH`); under
 Nix, `buildInputs = [ manifold ]` arranges this for you.
 
@@ -125,19 +132,19 @@ Packaging a crate that depends on this one, with Nix:
 ```nix
 buildRustPackage {
   # ...
-  buildInputs = [ pkgs.manifold ];               # rpath; NEEDED pulls clipper2 + tbb
-  MANIFOLD_CSG_LIB_DIR = "${pkgs.manifold}/lib"; # skips the clone and cmake
+  buildInputs = [ pkgs.manifold ];               # rpath; NEEDED pulls tbb (and clipper2 for 3.x)
+  MANIFOLD3D_LIB_DIR = "${pkgs.manifold}/lib"; # skips the clone and cmake
 }
 ```
 
-nixpkgs' `manifold` tracks the upstream tag, and this crate pins the same
-version, so the two line up without extra work. If you pin an older nixpkgs,
+nixpkgs' `manifold` tracks the upstream tag, and a release of this crate pins
+the same version, so the two line up without extra work. If you pin an older nixpkgs,
 check that its `manifold` still matches: `build.rs` validates that the
 libraries are present but cannot check their version.
 
 A repo-root `flake.nix` wires the same thing up as a devShell for working on
 this repo: `nix develop` drops you into a shell that links `manifold` via
-`MANIFOLD_CSG_LIB_DIR`, so `cargo build` / `cargo test` skip the manifold3d
+`MANIFOLD3D_LIB_DIR`, so `cargo build` / `cargo test` skip the manifold3d
 clone and C++ compile entirely. It links exactly the pinned version: nixpkgs'
 prebuilt one when the locked nixpkgs ships it, otherwise one built from the
 pinned tag.
@@ -147,20 +154,20 @@ Tested on Linux, macOS, Windows, `wasm32-unknown-emscripten`, and
 
 ### Browser / WebAssembly (`wasm32-unknown-emscripten`)
 
-`manifold-csg` builds and runs in the browser via Emscripten. The C++ kernel
+`manifold3d` builds and runs in the browser via Emscripten. The C++ kernel
 is compiled with `emcmake`/`emmake`; Rust links against it via emcc.
 
 ```sh
 brew install emscripten   # or install the raw emsdk and source emsdk_env.sh
 rustup target add wasm32-unknown-emscripten
-cargo build --target wasm32-unknown-emscripten -p manifold-csg --no-default-features
+cargo build --target wasm32-unknown-emscripten -p manifold3d --no-default-features
 ```
 
 The integration test suite runs under Node (the workspace `.cargo/config.toml`
 sets the runner, so no env var needed):
 
 ```sh
-cargo test --target wasm32-unknown-emscripten -p manifold-csg --no-default-features --tests
+cargo test --target wasm32-unknown-emscripten -p manifold3d --no-default-features --tests
 ```
 
 Notes:
@@ -175,27 +182,31 @@ Notes:
 - End-user crates that produce their own `bin`/`cdylib` from a wasm build
   need to forward the same emscripten link flags. Add a one-line `build.rs`
   that re-emits `DEP_MANIFOLD_LINK_ARGS`, or set them via `.cargo/config.toml`.
+  Cargo sets `DEP_MANIFOLD_LINK_ARGS` only for direct dependents of the crate
+  with `links = "manifold"`, which is `manifold3d-sys`. So add a direct
+  `manifold3d-sys` dependency, whichever API crate you use. The
+  `manifold-csg-sys` facade has no `links` key and does not pass it on.
 - Existing examples build for wasm too — e.g.
-  `cargo build --example basics --target wasm32-unknown-emscripten -p manifold-csg --no-default-features`
+  `cargo build --example basics --target wasm32-unknown-emscripten -p manifold3d --no-default-features`
   produces a `.wasm` + `.js` shim you can run with `node target/wasm32-unknown-emscripten/debug/examples/basics.js`.
 
 ### Browser without Emscripten (`wasm32-unknown-unknown`)
 
-`manifold-csg` also builds for the bare-wasm target — the same one
+`manifold3d` also builds for the bare-wasm target — the same one
 `wasm-bindgen` consumers (Bevy, Leptos, Yew, etc.) target. The C++
 runtime gap (`wasm32-unknown-unknown` ships no libc, no libc++, no
 libc++abi) is filled by [`wasm-cxx-shim`](https://github.com/zmerlynn/wasm-cxx-shim),
 which is cloned and built automatically by `build.rs`.
 
-**This target is provisional.** The build carries patches against upstream
-manifold and Clipper2, ships without an exception runtime (implicit STL
-throws abort), and disables OBJ I/O. To acknowledge these constraints,
+**This target is provisional.** The build stubs parts of libc++ (see
+`crates/manifold3d-sys/wasm32-uu/`), ships without an exception runtime
+(implicit STL throws abort), and disables OBJ I/O. To acknowledge these constraints,
 the `unstable-wasm-uu` cargo feature is required for any build targeting
 `wasm32-unknown-unknown`. Without it, `build.rs` aborts with an instructive
 error.
 
 ```toml
-manifold-csg = { version = "...", default-features = false, features = ["unstable-wasm-uu"] }
+manifold3d = { version = "...", default-features = false, features = ["unstable-wasm-uu"] }
 ```
 
 Requirements:
@@ -208,7 +219,7 @@ Requirements:
   `WASM_CXX_SHIM_LLVM_BIN_DIR=/path/to/llvm/bin` in your environment.
 
 ```sh
-cargo build --target wasm32-unknown-unknown -p manifold-csg \
+cargo build --target wasm32-unknown-unknown -p manifold3d \
     --no-default-features --features unstable-wasm-uu
 ```
 
@@ -216,14 +227,14 @@ A runnable smoke example exercises a real CSG operation under Node:
 
 ```sh
 cargo build --example wasm32_uu_smoke --target wasm32-unknown-unknown \
-    -p manifold-csg --no-default-features --features unstable-wasm-uu
-node crates/manifold-csg/wasm32-uu-runner/run.mjs \
+    -p manifold3d --no-default-features --features unstable-wasm-uu
+node crates/manifold3d/wasm32-uu-runner/run.mjs \
     target/wasm32-unknown-unknown/debug/examples/wasm32_uu_smoke.wasm
 # wasm32-uu-smoke: smoke_run() = 36 (triangle count, > 0) ✓
 ```
 
 For an interactive end-to-end demo see the **[boolean playground](https://zmerlynn.github.io/manifold-csg/)** —
-a browser app that wires `manifold-csg` into [three.js](https://threejs.org/) via a
+a browser app that wires `manifold3d` into [three.js](https://threejs.org/) via a
 small C ABI and lets you union/diff/intersect cubes/spheres/cylinders with
 transform gizmos. Source under
 [`crates/manifold-csg-playground/`](crates/manifold-csg-playground/) (auto-deployed
@@ -231,8 +242,8 @@ to GitHub Pages).
 
 Notes:
 
-- First build is slow (clones manifold + Clipper2 + wasm-cxx-shim, builds
-  three cmake projects in cross-compile). Subsequent builds use the cached
+- First build is slow (clones manifold + wasm-cxx-shim, builds two cmake
+  projects in cross-compile). Subsequent builds use the cached
   artifacts.
 - The `parallel` feature is unavailable on this target (no threads in
   default `wasm32-unknown-unknown`).
@@ -244,7 +255,7 @@ Notes:
   (`bad_alloc`, etc.) become unrecoverable wasm traps.
 - See [`docs/plans/wasm-unknown-unknown.md`](docs/plans/wasm-unknown-unknown.md)
   for the design background and production-readiness checklist.
-- If the build fails, run `bash crates/manifold-csg-sys/wasm32-uu/diagnose.sh > bugreport.txt 2>&1` and attach the output to your issue — it captures the LLVM probe ladder, env vars, and cached build state.
+- If the build fails, run `bash crates/manifold3d-sys/wasm32-uu/diagnose.sh > bugreport.txt 2>&1` and attach the output to your issue — it captures the LLVM probe ladder, env vars, and cached build state.
 
 ## Feature flags
 
@@ -258,8 +269,8 @@ Notes:
 
 - **[API_COVERAGE.md](API_COVERAGE.md)** — maps every manifold3d C function to
   its safe wrapper, with source links
-- **[docs.rs](https://docs.rs/manifold-csg)** — generated API docs
-- **[examples/](crates/manifold-csg/examples/)** — runnable code examples
+- **[docs.rs](https://docs.rs/manifold3d)** — generated API docs
+- **[examples/](crates/manifold3d/examples/)** — runnable code examples
 - **[Upstream docs](https://elalish.github.io/manifold/docs/html/)** — manifold3d
   C++ API documentation (helpful for understanding parameter semantics)
 - **Migration guides** — one per breaking-change version pair, each structured for AI-assisted migration:
@@ -267,10 +278,14 @@ Notes:
   - [0.1.8 → 0.2.0](https://github.com/zmerlynn/manifold-csg/blob/main/MIGRATION_0.1.8_TO_0.2.0.md) — `ExecutionContext` attachment API reshape.
   - [0.2.0 → 0.3.0](https://github.com/zmerlynn/manifold-csg/blob/main/MIGRATION_0.2.0_TO_0.3.0.md) — more idiomatic `Result` status/mesh APIs and upstream-aligned defaults.
   - [0.3.4 → 0.4.0](https://github.com/zmerlynn/manifold-csg/blob/main/MIGRATION_0.3.4_TO_0.4.0.md) — optional `nalgebra` dependency moves to 0.35; no API change.
+  - [0.4.2 → 0.5.0](https://github.com/zmerlynn/manifold-csg/blob/main/MIGRATION_0.4.2_TO_0.5.0.md) — upstream manifold 4.0: removed smoothing and tolerance APIs, `as_original(id)`, fill-rule and `compose` changes, per-call `CircularQuality`, normals in channels 3-5.
 
-  These guides live at the repo root, so they are not part of the published crate tarball; the links above resolve on GitHub. A condensed [CHANGELOG.md](https://github.com/zmerlynn/manifold-csg/blob/main/crates/manifold-csg/CHANGELOG.md) ships inside the crate and flags behavioral (non-compile-breaking) changes.
+  These guides live at the repo root, so they are not part of the published crate tarball; the links above resolve on GitHub. A condensed [CHANGELOG.md](https://github.com/zmerlynn/manifold-csg/blob/main/crates/manifold3d/CHANGELOG.md) ships inside the crate and flags behavioral (non-compile-breaking) changes.
 
 ## License
 
-Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or
-[MIT license](LICENSE-MIT) at your option.
+Licensed under the [Apache License, Version 2.0](LICENSE-APACHE), matching
+upstream manifold, from 0.5.0 for the safe crates (`manifold3d`,
+`manifold-csg`) and 4.0.0 for the sys crates (`manifold3d-sys`,
+`manifold-csg-sys`). Earlier releases of all four (0.4.x and before, 3.5.x
+and before) stay available under Apache-2.0 OR MIT.

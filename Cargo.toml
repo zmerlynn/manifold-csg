@@ -1,18 +1,17 @@
 [workspace]
 members = [
-    "crates/manifold-csg-sys",
-    "crates/manifold-csg",
     "crates/manifold3d-sys",
     "crates/manifold3d",
-    "crates/manifold3d-macros",
+    "crates/manifold-csg-sys",
+    "crates/manifold-csg",
     "crates/manifold-csg-playground",
 ]
 resolver = "2"
 
 [workspace.package]
-version = "0.4.2"
+version = "0.5.0"
 edition = "2024"
-license = "Apache-2.0 OR MIT"
+license = "Apache-2.0"
 repository = "https://github.com/zmerlynn/manifold-csg"
 rust-version = "1.85"
 

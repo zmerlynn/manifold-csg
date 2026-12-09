@@ -32,27 +32,27 @@ git checkout -b update-upstream-<ref>
 
 - If the user gave a ref, use it directly.
 - Otherwise, query upstream master HEAD: `gh api repos/elalish/manifold/git/refs/heads/master --jq '.object.sha'`
-- Show the user: current pin (from `MANIFOLD_VERSION` in `crates/manifold-csg-sys/build.rs`), the target, and a one-line commit summary of what's between them: `gh api repos/elalish/manifold/compare/<current>...<target> --jq '{ahead_by: .ahead_by, commits: [.commits[] | {sha: .sha[0:8], message: (.commit.message | split("\n")[0])}]}'`
+- Show the user: current pin (from `MANIFOLD_VERSION` in `crates/manifold3d-sys/build.rs`), the target, and a one-line commit summary of what's between them: `gh api repos/elalish/manifold/compare/<current>...<target> --jq '{ahead_by: .ahead_by, commits: [.commits[] | {sha: .sha[0:8], message: (.commit.message | split("\n")[0])}]}'`
 - Confirm before proceeding.
 - **Check shim coverage.** Before committing to the target, verify `wasm-cxx-shim` supports it. Look at the latest shim release's `MANIFOLD_GIT_TAG` default (in the helper at `cmake/WasmCxxShimManifold.cmake`, or in the release notes). If the target SHA is past the shim's tested pin, flag it. The wasm-uu build passes our pin to the helper, so it builds the target too, with no fallback to the shim's tested pin, and a missing libc++/libc piece breaks the wasm-uu lane. Either pick a target the shim already supports or expect to wait for a shim release. See CLAUDE.md "Versioning" section.
 
 ### 3. Update the pin
 
-Edit `MANIFOLD_VERSION` in `crates/manifold-csg-sys/build.rs`. The constant accepts tags, branches, or commit SHAs — prefer SHAs for reproducibility (commit on master) or tags for tagged releases.
+Edit `MANIFOLD_VERSION` in `crates/manifold3d-sys/build.rs`. The constant accepts tags, branches, or commit SHAs — prefer SHAs for reproducibility (commit on master) or tags for tagged releases.
 
 Then update `pinnedSrc` in `flake.nix` to match: set `version` to the new pin (without the `v`) and `hash` to the output of `nix flake prefetch github:elalish/manifold/v<version>`. The flake reads `MANIFOLD_VERSION` from build.rs and asserts `pinnedSrc` matches, so a missed update fails at `nix develop`. Check it with `nix develop -c true`. Do NOT wait for nixpkgs: if the locked nixpkgs ships a different manifold, the `nix-offline` lane builds the pinned tag itself (slower, still correct). Do not run `nix flake update` in the bump PR either. Once `nixos-unstable` ships the new version, `.github/workflows/flake-lock.yml` opens that PR on its own. The flake only follows `vX.Y.Z` tag pins; a SHA pin needs the fallback changed to fetch by `rev`.
 
 ### 4. Carry-patch audit
 
-For each patch in `crates/manifold-csg-sys/patches/`:
+For each patch in `crates/manifold3d-sys/patches/`:
 - Check if the referenced upstream PR has been merged (`gh api repos/elalish/manifold/pulls/<N>`).
 - If merged AND included in the new pin, the patch can be removed — propose deletion to the user and remove if they agree.
-- Run `cargo clean -p manifold-csg-sys && cargo build -p manifold-csg-sys`. If any patch fails to apply, stop and surface the conflict — the user needs to either update the patch or drop it.
+- Run `cargo clean -p manifold3d-sys && cargo build -p manifold3d-sys`. If any patch fails to apply, stop and surface the conflict — the user needs to either update the patch or drop it.
 
 ### 5. Clean build and test
 
 ```
-cargo clean -p manifold-csg-sys
+cargo clean -p manifold3d-sys
 cargo test --features nalgebra
 ```
 
@@ -60,7 +60,7 @@ Any test failure stops the flow. Common causes: upstream changed behavior (e.g.,
 
 ### 6. Diff the C header against our FFI bindings
 
-The built C header is at `target/debug/build/manifold-csg-sys-*/out/manifold-src/bindings/c/include/manifold/manifoldc.h`. Find it and extract every `manifold_*` function declaration, compare against `pub fn manifold_*` in `crates/manifold-csg-sys/src/lib.rs`.
+The built C header is at `target/debug/build/manifold3d-sys-*/out/manifold-src/bindings/c/include/manifold/manifoldc.h`. Find it and extract every `manifold_*` function declaration, compare against `pub fn manifold_*` in `crates/manifold3d-sys/src/lib.rs`.
 
 Also look for new types (structs, enums, opaque handles) in `bindings/c/include/manifold/types.h`.
 
@@ -81,7 +81,7 @@ If the user says "bind everything new," proceed without individual approval.
 
 ### 8. Add FFI declarations
 
-In `crates/manifold-csg-sys/src/lib.rs`:
+In `crates/manifold3d-sys/src/lib.rs`:
 - Add any new opaque handle types (e.g., `pub struct ManifoldXyzVec { _private: [u8; 0] }`).
 - Add any new value types with `#[repr(C)]`.
 - Add new size/alloc/destruct/delete functions in their respective sections.
@@ -91,7 +91,7 @@ Match the upstream C header signature exactly. Use `*const` for read-only pointe
 
 ### 9. Add safe wrappers
 
-For each new function, write a safe wrapper method or free function in the appropriate `crates/manifold-csg/src/` file. If the new functionality deserves its own module (like ray casting did), create it and register in `lib.rs`.
+For each new function, write a safe wrapper method or free function in the appropriate `crates/manifold3d/src/` file. If the new functionality deserves its own module (like ray casting did), create it and register in `lib.rs`.
 
 Follow existing patterns:
 - Allocate with `manifold_alloc_*`, call the FFI, delete the allocation, return a new wrapper.
@@ -102,7 +102,7 @@ Follow existing patterns:
 
 ### 10. Add tests
 
-New tests go in `crates/manifold-csg/tests/integration.rs`. Cover:
+New tests go in `crates/manifold3d/tests/integration.rs`. Cover:
 - Happy path (does the feature work?)
 - Edge case (empty input, miss, degenerate geometry)
 - Any invariants (e.g., unit-length normals, non-negative distances)
@@ -116,10 +116,10 @@ Add rows for new wrappers. Update the summary if present (but prefer prose over 
 ### 12. Bump versions
 
 Per CLAUDE.md versioning policy:
-- `manifold-csg-sys`: patch bump (e.g., `3.4.103` → `3.4.104`) since upstream contents changed. If the upstream major.minor changed (new manifold3d release), update major.minor accordingly.
-- `manifold-csg` (workspace version): patch bump for additive changes, minor for breaking.
-- `manifold-csg`'s `manifold-csg-sys` dep: update to new sys version.
-- `manifold3d-sys` and `manifold3d` share their canonical counterparts' versions via `=` pins; update those pins.
+- `manifold3d-sys`: its version is `{upstream major}.{upstream minor}.{100 * upstream patch + n}` (see CLAUDE.md). A new upstream release resets it: upstream 4.0.0 is `4.0.0`, 4.0.1 is `4.0.100`, 4.1.0 is `4.1.0`. A sys change on the same upstream tree bumps `n`.
+- `manifold3d` (workspace version): patch bump for additive changes, minor for breaking.
+- `manifold3d`'s `manifold3d-sys` dep: update to new sys version.
+- The facades `manifold-csg-sys` and `manifold-csg` share their canonical crates' versions via `=` pins; update those pins.
 
 ### 13. Commit and open PR
 

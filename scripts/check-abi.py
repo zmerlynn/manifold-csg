@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Compare the sys crate's FFI with manifold's C header, type by type.
 
-The declarations in crates/manifold-csg-sys/src/lib.rs are written by hand
+The declarations in crates/manifold3d-sys/src/lib.rs are written by hand
 and never see manifoldc.h, and check-api-coverage.py only compares function
 names, so a same-name upstream change (a retyped parameter, a changed
 callback, a new struct field) would compile on our side and break at
@@ -35,13 +35,14 @@ must come out of cbindgen with a full definition. Functions returning
 function pointers and calling-convention attributes in the header are
 rejected as unsupported rather than compared.
 
-Deliberate differences: scripts/abi/exceptions.json (every branch) lists
-enum variants whose names differ from the header's and the exact struct
-fields we tightened to `*const`. `--baseline FILE` adds an exact list of
-per-parameter differences, for the 3.5.x line on main, whose declarations
-type the caller-provided `mem` buffers and add `*const` where its header was
-not const-correct (scripts/abi/baseline-main.json, written with
-`--write-baseline`). Each entry must still apply; a stale entry fails.
+Deliberate differences: scripts/abi/exceptions.json lists the opaque
+handles, plus any enum variants whose names differ from the header's and
+struct fields we tightened to `*const` (the 3.5.x line has both).
+`--baseline FILE` adds an exact list of per-parameter differences, for the
+3.5.x line on the 3.5 branch, whose declarations type the caller-provided
+`mem` buffers and add `*const` where its header was not const-correct
+(scripts/abi/baseline-main.json there, written with `--write-baseline`).
+Each entry must still apply; a stale entry fails.
 
 Not covered: two parameters of the same type swapping places (no type check
 can see that), callback nullability beyond requiring `Option<...>`, and
@@ -546,7 +547,7 @@ def run(baseline_path=None, write_baseline=None):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--baseline", help="JSON file of exact differences to accept (main's 3.5.x line)")
+    ap.add_argument("--baseline", help="JSON file of exact differences to accept (the 3.5 branch's 3.5.x line)")
     ap.add_argument("--write-baseline", metavar="FILE",
                     help="record every function difference into FILE instead of failing on it")
     args = ap.parse_args()

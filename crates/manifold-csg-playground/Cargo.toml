@@ -1,6 +1,6 @@
 [package]
 name = "manifold-csg-playground"
-description = "Browser-based interactive demo for manifold-csg booleans (wasm32-unknown-unknown)"
+description = "Browser-based interactive demo for manifold3d booleans (wasm32-unknown-unknown)"
 version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
@@ -12,10 +12,10 @@ publish = false
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-# `unstable-wasm-uu` is required by manifold-csg-sys's build.rs when
+# `unstable-wasm-uu` is required by manifold3d-sys's build.rs when
 # targeting wasm32-unknown-unknown - opts in to the provisional bare-wasm
 # build path. This crate exists specifically to exercise that path.
-manifold-csg = { path = "../manifold-csg", default-features = false, features = ["unstable-wasm-uu"] }
+manifold3d = { path = "../manifold3d", default-features = false, features = ["unstable-wasm-uu"] }
 
 [lints]
 workspace = true

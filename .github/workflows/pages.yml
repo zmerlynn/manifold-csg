@@ -13,8 +13,8 @@ on:
     branches: [main]
     paths:
       - 'crates/manifold-csg-playground/**'
-      - 'crates/manifold-csg-sys/**'
-      - 'crates/manifold-csg/**'
+      - 'crates/manifold3d-sys/**'
+      - 'crates/manifold3d/**'
       - '.github/workflows/pages.yml'
   workflow_dispatch:
 
@@ -63,8 +63,8 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: ${{ runner.os }}-pages-${{ hashFiles('crates/manifold-csg-sys/cache-version') }}-${{ hashFiles('crates/manifold-csg-sys/build.rs', 'crates/manifold-csg-sys/build/**', 'crates/manifold-csg-sys/wasm32-uu/**') }}-${{ hashFiles('**/Cargo.lock', 'crates/manifold-csg/build.rs') }}
-          restore-keys: ${{ runner.os }}-pages-${{ hashFiles('crates/manifold-csg-sys/cache-version') }}-${{ hashFiles('crates/manifold-csg-sys/build.rs', 'crates/manifold-csg-sys/build/**', 'crates/manifold-csg-sys/wasm32-uu/**') }}-
+          key: ${{ runner.os }}-pages-${{ hashFiles('crates/manifold3d-sys/cache-version') }}-${{ hashFiles('crates/manifold3d-sys/build.rs', 'crates/manifold3d-sys/build/**', 'crates/manifold3d-sys/wasm32-uu/**') }}-${{ hashFiles('**/Cargo.lock', 'crates/manifold3d/build.rs') }}
+          restore-keys: ${{ runner.os }}-pages-${{ hashFiles('crates/manifold3d-sys/cache-version') }}-${{ hashFiles('crates/manifold3d-sys/build.rs', 'crates/manifold3d-sys/build/**', 'crates/manifold3d-sys/wasm32-uu/**') }}-
 
       - name: Build playground wasm
         run: bash crates/manifold-csg-playground/build.sh

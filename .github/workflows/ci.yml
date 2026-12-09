@@ -2,9 +2,8 @@ name: CI
 
 on:
   push:
-    # next carries the manifold 4.0 port, see docs/next-branch.md. 3.5 is
-    # cut from main when 4.0 merges there, and keeps publishing 3.5.x.
-    branches: [main, next, "3.5"]
+    # 3.5 keeps publishing 3.5.x, from its own copy of this workflow.
+    branches: [main, "3.5"]
   pull_request:
 
 env:
@@ -21,8 +20,8 @@ jobs:
         with:
           components: rustfmt
       - run: cargo fmt --all --check
-      # Requires publish = false on next and forbids it (and pre-release
-      # versions) on main and 3.5, and checks the pins between the crates.
+      # Forbids publish = false and pre-release versions on main and 3.5,
+      # and checks the pins between the crates.
       # The test proves those rules by mutation. In this job because Format
       # is required on every branch.
       - name: Publish guard
@@ -50,41 +49,16 @@ jobs:
       # parameter, a changed callback, a new struct field), which would compile
       # on our side and break at runtime. check-abi.py compares types from
       # clang ASTs of the header and of cbindgen's rendering of our
-      # declarations, plus their layouts, on four target data models. main's
-      # 3.5.x declarations deliberately differ from their header in exact,
-      # listed ways (scripts/abi/baseline-main.json); next matches its header
-      # apart from scripts/abi/exceptions.json. The self-test re-proves the
-      # check still catches a few deliberate breaks.
+      # declarations, plus their layouts, on four target data models. They
+      # match the header apart from scripts/abi/exceptions.json. (The 3.5
+      # branch keeps its 3.5.x baseline in its own copy.) The self-test
+      # re-proves the check still catches a few deliberate breaks.
       - uses: taiki-e/install-action@v2
         with:
           tool: cbindgen@0.29.4
       - name: ABI check
         run: |
           $CLANG --version | head -1
-          branch="${GITHUB_BASE_REF:-$GITHUB_REF_NAME}"
-          args=()
-          # 3.5 is cut from main and keeps main's 3.5.x declarations.
-          if [ "$branch" = main ] || [ "$branch" = 3.5 ]; then
-            args=(--baseline scripts/abi/baseline-main.json)
-          fi
-          python3 scripts/check-abi.py "${args[@]}"
-          python3 scripts/abi/selftest.py "${args[@]}"
-      # PRs into main only exercise the baseline mode above. Run this
-      # branch's checker in strict mode against next's tree too, so a change
-      # to the checker cannot break next's check unseen. next keeps its own
-      # declarations and its own exceptions.json, which differs from main's
-      # because next's header differs; only the checker code is overlaid,
-      # with pins.py, which finds the sys crate by its links key whatever
-      # next names it.
-      - name: ABI check against next (strict mode)
-        if: (github.base_ref || github.ref_name) == 'main'
-        run: |
-          git fetch -q --depth=1 origin next:refs/remotes/origin/next
-          git worktree add -q --detach "$RUNNER_TEMP/next" origin/next
-          mkdir -p "$RUNNER_TEMP/next/scripts/abi"
-          cp scripts/check-abi.py scripts/pins.py "$RUNNER_TEMP/next/scripts/"
-          cp scripts/abi/cbindgen.toml scripts/abi/selftest.py "$RUNNER_TEMP/next/scripts/abi/"
-          cd "$RUNNER_TEMP/next"
           python3 scripts/check-abi.py
           python3 scripts/abi/selftest.py
       # upstream-watch.yml only runs weekly, so without this a syntax error in
@@ -103,8 +77,8 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: ${{ runner.os }}-cargo-msrv-${{ hashFiles('crates/manifold-csg-sys/cache-version') }}-${{ hashFiles('**/Cargo.lock', 'crates/manifold-csg-sys/build.rs', 'crates/manifold-csg-sys/build/**', 'crates/manifold-csg/build.rs') }}
-          restore-keys: ${{ runner.os }}-cargo-msrv-${{ hashFiles('crates/manifold-csg-sys/cache-version') }}-
+          key: ${{ runner.os }}-cargo-msrv-${{ hashFiles('crates/manifold3d-sys/cache-version') }}-${{ hashFiles('**/Cargo.lock', 'crates/manifold3d-sys/build.rs', 'crates/manifold3d-sys/build/**', 'crates/manifold3d/build.rs') }}
+          restore-keys: ${{ runner.os }}-cargo-msrv-${{ hashFiles('crates/manifold3d-sys/cache-version') }}-
       # nalgebra 0.35 (unconditional dev-dep) requires Rust 1.89+, so the
       # MSRV check verifies the library builds but skips tests. rust-version
       # stays 1.85 because that is the floor for the crate itself; enabling
@@ -124,8 +98,8 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: ${{ runner.os }}-cargo-docs-${{ hashFiles('crates/manifold-csg-sys/cache-version') }}-${{ hashFiles('**/Cargo.lock', 'crates/manifold-csg-sys/build.rs', 'crates/manifold-csg-sys/build/**', 'crates/manifold-csg/build.rs') }}
-          restore-keys: ${{ runner.os }}-cargo-docs-${{ hashFiles('crates/manifold-csg-sys/cache-version') }}-
+          key: ${{ runner.os }}-cargo-docs-${{ hashFiles('crates/manifold3d-sys/cache-version') }}-${{ hashFiles('**/Cargo.lock', 'crates/manifold3d-sys/build.rs', 'crates/manifold3d-sys/build/**', 'crates/manifold3d/build.rs') }}
+          restore-keys: ${{ runner.os }}-cargo-docs-${{ hashFiles('crates/manifold3d-sys/cache-version') }}-
       - name: Doc
         run: cargo doc --no-deps --features nalgebra
         env:
@@ -136,17 +110,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      # next (and any branch stacked on it) carries a pre-release version
-      # and breaks the API on purpose, while this compares against the
-      # 0.4.x line on crates.io. Gate on the version rather than the branch
-      # name so stacked PRs skip too. main can't carry a pre-release
-      # version (the publish guard forbids it), so it always runs.
+      # A pre-release version is work in progress that may break the API on
+      # purpose, so skip it. Gate on the version rather than the branch name
+      # so stacked PRs skip too. main can't carry a pre-release version (the
+      # publish guard forbids it), so it always runs.
       - name: Gate
         id: gate
         run: |
           version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')
           if [[ "$version" == *-* ]]; then
-            echo "::notice::Skipping semver checks: $version is a pre-release (next branch)"
+            echo "::notice::Skipping semver checks: $version is a pre-release"
             echo "run=false" >> "$GITHUB_OUTPUT"
           else
             echo "run=true" >> "$GITHUB_OUTPUT"
@@ -164,11 +137,11 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: ${{ runner.os }}-cargo-semver-${{ hashFiles('crates/manifold-csg-sys/cache-version') }}-${{ hashFiles('**/Cargo.lock', 'crates/manifold-csg-sys/build.rs', 'crates/manifold-csg-sys/build/**', 'crates/manifold-csg/build.rs') }}
-          restore-keys: ${{ runner.os }}-cargo-semver-${{ hashFiles('crates/manifold-csg-sys/cache-version') }}-
+          key: ${{ runner.os }}-cargo-semver-${{ hashFiles('crates/manifold3d-sys/cache-version') }}-${{ hashFiles('**/Cargo.lock', 'crates/manifold3d-sys/build.rs', 'crates/manifold3d-sys/build/**', 'crates/manifold3d/build.rs') }}
+          restore-keys: ${{ runner.os }}-cargo-semver-${{ hashFiles('crates/manifold3d-sys/cache-version') }}-
       - name: Check semver
         if: steps.gate.outputs.run == 'true'
-        run: cargo semver-checks -p manifold-csg
+        run: cargo semver-checks -p manifold3d -p manifold3d-sys
 
   deny:
     name: Deny
@@ -203,8 +176,8 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: ${{ runner.os }}-cargo-${{ hashFiles('crates/manifold-csg-sys/cache-version') }}-${{ hashFiles('**/Cargo.lock', 'crates/manifold-csg-sys/build.rs', 'crates/manifold-csg-sys/build/**', 'crates/manifold-csg/build.rs', 'crates/manifold-csg-sys/patches/*') }}
-          restore-keys: ${{ runner.os }}-cargo-${{ hashFiles('crates/manifold-csg-sys/cache-version') }}-
+          key: ${{ runner.os }}-cargo-${{ hashFiles('crates/manifold3d-sys/cache-version') }}-${{ hashFiles('**/Cargo.lock', 'crates/manifold3d-sys/build.rs', 'crates/manifold3d-sys/build/**', 'crates/manifold3d/build.rs', 'crates/manifold3d-sys/patches/*') }}
+          restore-keys: ${{ runner.os }}-cargo-${{ hashFiles('crates/manifold3d-sys/cache-version') }}-
 
       - name: Build
         run: cargo build --features nalgebra
@@ -214,6 +187,16 @@ jobs:
 
       - name: Test
         run: cargo test --features nalgebra
+
+      # The pre-0.5.0 env var names must fail the build, not be ignored.
+      # Runs after Test, so the build script reruns on a cached build.
+      - name: Renamed env vars fail
+        if: runner.os == 'Linux'
+        run: |
+          if MANIFOLD_CSG_LIB_DIR=/nonexistent cargo build -p manifold3d-sys 2> err.txt; then
+            echo "::error::build succeeded with MANIFOLD_CSG_LIB_DIR set"; exit 1
+          fi
+          grep -q "MANIFOLD_CSG_LIB_DIR is now MANIFOLD3D_LIB_DIR" err.txt || { cat err.txt; exit 1; }
 
   test-no-parallel:
     name: Linux (no TBB)
@@ -229,8 +212,8 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: ${{ runner.os }}-cargo-nopar-${{ hashFiles('crates/manifold-csg-sys/cache-version') }}-${{ hashFiles('**/Cargo.lock', 'crates/manifold-csg-sys/build.rs', 'crates/manifold-csg-sys/build/**', 'crates/manifold-csg/build.rs') }}
-          restore-keys: ${{ runner.os }}-cargo-nopar-${{ hashFiles('crates/manifold-csg-sys/cache-version') }}-
+          key: ${{ runner.os }}-cargo-nopar-${{ hashFiles('crates/manifold3d-sys/cache-version') }}-${{ hashFiles('**/Cargo.lock', 'crates/manifold3d-sys/build.rs', 'crates/manifold3d-sys/build/**', 'crates/manifold3d/build.rs') }}
+          restore-keys: ${{ runner.os }}-cargo-nopar-${{ hashFiles('crates/manifold3d-sys/cache-version') }}-
 
       - name: Build (no parallel)
         run: cargo build --no-default-features
@@ -244,9 +227,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # next pins an upstream master SHA until upstream tags 4.0, and
-      # flake.nix fetches pinnedSrc by tag, so the flake can't evaluate
-      # there. Skip off main (next and branches stacked on it) while the
+      # flake.nix fetches pinnedSrc by tag, so the flake can't evaluate a SHA
+      # pin. Skip off main (a PR stacked on a SHA-pin branch, say) while the
       # pin isn't a release tag. On main a SHA pin should still fail below.
       - name: Gate
         id: gate
@@ -276,7 +258,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: ${{ runner.os }}-cargo-nix-offline-${{ hashFiles('flake.lock') }}-${{ hashFiles('**/Cargo.lock', 'crates/manifold-csg-sys/build.rs', 'crates/manifold-csg-sys/build/**', 'crates/manifold-csg/build.rs') }}
+          key: ${{ runner.os }}-cargo-nix-offline-${{ hashFiles('flake.lock') }}-${{ hashFiles('**/Cargo.lock', 'crates/manifold3d-sys/build.rs', 'crates/manifold3d-sys/build/**', 'crates/manifold3d/build.rs') }}
           restore-keys: ${{ runner.os }}-cargo-nix-offline-${{ hashFiles('flake.lock') }}-
 
       # flake.nix has its own copy of the pin parse (Nix evaluation cannot
@@ -293,7 +275,7 @@ jobs:
           echo "flake links $linked, pins.py reads $pinned"
           test "$linked" = "$pinned"
 
-      # Exercises the MANIFOLD_CSG_LIB_DIR offline hatch (issue #49): the
+      # Exercises the MANIFOLD3D_LIB_DIR offline hatch (issue #49): the
       # devShell links a `manifold` at exactly MANIFOLD_VERSION
       # (nixpkgs' cached one when it matches, else built from the pinned tag
       # in the Nix sandbox; see flake.nix), so build.rs skips the clone AND
@@ -336,8 +318,8 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: ${{ runner.os }}-cargo-emscripten-${{ env.EMSDK }}-${{ hashFiles('crates/manifold-csg-sys/cache-version') }}-${{ hashFiles('crates/manifold-csg-sys/build.rs', 'crates/manifold-csg-sys/build/**') }}-${{ hashFiles('**/Cargo.lock', 'crates/manifold-csg/build.rs') }}
-          restore-keys: ${{ runner.os }}-cargo-emscripten-${{ env.EMSDK }}-${{ hashFiles('crates/manifold-csg-sys/cache-version') }}-${{ hashFiles('crates/manifold-csg-sys/build.rs', 'crates/manifold-csg-sys/build/**') }}-
+          key: ${{ runner.os }}-cargo-emscripten-${{ env.EMSDK }}-${{ hashFiles('crates/manifold3d-sys/cache-version') }}-${{ hashFiles('crates/manifold3d-sys/build.rs', 'crates/manifold3d-sys/build/**') }}-${{ hashFiles('**/Cargo.lock', 'crates/manifold3d/build.rs') }}
+          restore-keys: ${{ runner.os }}-cargo-emscripten-${{ env.EMSDK }}-${{ hashFiles('crates/manifold3d-sys/cache-version') }}-${{ hashFiles('crates/manifold3d-sys/build.rs', 'crates/manifold3d-sys/build/**') }}-
 
       # MANIFOLD_PAR is forced off for emscripten regardless of feature flags
       # (TBB needs SharedArrayBuffer + COOP/COEP HTTP headers from the host).
@@ -355,7 +337,7 @@ jobs:
       - name: Test under Node
         env:
           CARGO_TARGET_WASM32_UNKNOWN_EMSCRIPTEN_RUNNER: node
-        run: cargo test --target wasm32-unknown-emscripten -p manifold-csg --no-default-features --tests
+        run: cargo test --target wasm32-unknown-emscripten -p manifold3d --no-default-features --tests
 
   wasm32-uu:
     name: Wasm32 (unknown-unknown)
@@ -392,7 +374,7 @@ jobs:
       # pointing at the old source dir and cmake refuses to reuse it.
       # Putting them in the restore-keys prefix means a build.rs / wrapper
       # change forces a fresh build instead of restoring an incompatible
-      # cache. The "volatile" inputs (Cargo.lock, manifold-csg/build.rs)
+      # cache. The "volatile" inputs (Cargo.lock, manifold3d/build.rs)
       # change frequently but don't move the cmake source dir, so they go
       # in the suffix where a key miss can fall through to a restore.
       - uses: actions/cache@v6
@@ -401,18 +383,18 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: ${{ runner.os }}-cargo-wasm32-uu-${{ hashFiles('crates/manifold-csg-sys/cache-version') }}-${{ hashFiles('crates/manifold-csg-sys/build.rs', 'crates/manifold-csg-sys/build/**', 'crates/manifold-csg-sys/wasm32-uu/**') }}-${{ hashFiles('**/Cargo.lock', 'crates/manifold-csg/build.rs') }}
-          restore-keys: ${{ runner.os }}-cargo-wasm32-uu-${{ hashFiles('crates/manifold-csg-sys/cache-version') }}-${{ hashFiles('crates/manifold-csg-sys/build.rs', 'crates/manifold-csg-sys/build/**', 'crates/manifold-csg-sys/wasm32-uu/**') }}-
+          key: ${{ runner.os }}-cargo-wasm32-uu-${{ hashFiles('crates/manifold3d-sys/cache-version') }}-${{ hashFiles('crates/manifold3d-sys/build.rs', 'crates/manifold3d-sys/build/**', 'crates/manifold3d-sys/wasm32-uu/**') }}-${{ hashFiles('**/Cargo.lock', 'crates/manifold3d/build.rs') }}
+          restore-keys: ${{ runner.os }}-cargo-wasm32-uu-${{ hashFiles('crates/manifold3d-sys/cache-version') }}-${{ hashFiles('crates/manifold3d-sys/build.rs', 'crates/manifold3d-sys/build/**', 'crates/manifold3d-sys/wasm32-uu/**') }}-
 
       # Build the sys crate first to surface cmake/clang errors clearly.
       # `unstable-wasm-uu` is required by build.rs for this target.
-      - name: Build manifold-csg-sys
-        run: cargo build --target wasm32-unknown-unknown -p manifold-csg-sys --features unstable-wasm-uu
+      - name: Build manifold3d-sys
+        run: cargo build --target wasm32-unknown-unknown -p manifold3d-sys --features unstable-wasm-uu
 
-      - name: Build manifold-csg (with tests + examples)
+      - name: Build manifold3d (with tests + examples)
         # --examples catches new examples that aren't portable to this target
         # (e.g. an OBJ-using example that needs cfg-gating).
-        run: cargo build --target wasm32-unknown-unknown -p manifold-csg --no-default-features --features unstable-wasm-uu --tests --examples
+        run: cargo build --target wasm32-unknown-unknown -p manifold3d --no-default-features --features unstable-wasm-uu --tests --examples
 
       # Verify the produced test wasm has zero unexpected imports —
       # confirms the shim covered every C/C++ runtime symbol manifold needs
@@ -422,7 +404,7 @@ jobs:
           # Ask cargo for the path rather than globbing target/: cargo 1.100
           # moved test binaries out of deps/ into build/<pkg>/<hash>/out/.
           # Everything is already built, so this is a no-op build.
-          WASM=$(cargo build --target wasm32-unknown-unknown -p manifold-csg --no-default-features --features unstable-wasm-uu --tests --message-format=json \
+          WASM=$(cargo build --target wasm32-unknown-unknown -p manifold3d --no-default-features --features unstable-wasm-uu --tests --message-format=json \
             | jq -r 'select(.reason == "compiler-artifact" and .target.name == "integration" and .profile.test) | .executable')
           if [ -z "$WASM" ] || [ ! -f "$WASM" ]; then
             echo "cargo reported no integration test wasm (got: '$WASM')"
@@ -455,4 +437,4 @@ jobs:
           fi
 
       - name: Run smoke under Node
-        run: node crates/manifold-csg/wasm32-uu-runner/run.mjs target/wasm32-unknown-unknown/debug/examples/wasm32_uu_smoke.wasm
+        run: node crates/manifold3d/wasm32-uu-runner/run.mjs target/wasm32-unknown-unknown/debug/examples/wasm32_uu_smoke.wasm

@@ -7,11 +7,11 @@
   };
 
   # This flake targets the *offline* build path (issue #49): it links a
-  # pre-built `manifold` via the crate's `MANIFOLD_CSG_LIB_DIR` escape hatch
+  # pre-built `manifold` via the crate's `MANIFOLD3D_LIB_DIR` escape hatch
   # instead of letting build.rs clone + compile manifold3d.
   #
   # The manifold it links always matches MANIFOLD_VERSION in
-  # crates/manifold-csg-sys/build.rs, which the flake reads directly so the
+  # crates/manifold3d-sys/build.rs, which the flake reads directly so the
   # pin has one source of truth. When nixpkgs' `manifold` is that version,
   # the flake uses it as-is (prebuilt, from cache.nixos.org). When nixpkgs is
   # behind or ahead, it rebuilds nixpkgs' recipe from the pinned tag, using
@@ -42,13 +42,13 @@
         pinLines = lib.filter (l: l != null) (
           map (
             l: builtins.match ''pub\(crate\) const MANIFOLD_VERSION: &str = "([^"]*)";'' (lib.removeSuffix "\r" l)
-          ) (lib.splitString "\n" (builtins.readFile ./crates/manifold-csg-sys/build.rs))
+          ) (lib.splitString "\n" (builtins.readFile ./crates/manifold3d-sys/build.rs))
         );
         pinRaw =
           if builtins.length pinLines == 1 then
             builtins.head (builtins.head pinLines)
           else
-            throw "flake.nix: expected exactly one `pub(crate) const MANIFOLD_VERSION` line in crates/manifold-csg-sys/build.rs, found ${toString (builtins.length pinLines)}";
+            throw "flake.nix: expected exactly one `pub(crate) const MANIFOLD_VERSION` line in crates/manifold3d-sys/build.rs, found ${toString (builtins.length pinLines)}";
         # A SHA or branch pin (a deliberate exception, see CLAUDE.md
         # "Versioning") cannot be fetched by tag, so it fails here rather than
         # linking some other version.
@@ -65,8 +65,8 @@
         # assert below checks this on every evaluation, not just when the
         # fallback is taken, so a stale entry fails before it is needed.
         pinnedSrc = {
-          version = "3.5.5";
-          hash = "sha256-zhnpJExiHnKSUVNwAZuYwOJHaL+g3tgGp72oHG/Jy0E=";
+          version = "4.0.0";
+          hash = "sha256-YY23KZNF4xT//RcO8Mp/r7IDf95frtY21TdXU6ClO+g=";
         };
 
         fromNixpkgs = pkgs.manifold.version == pin;
@@ -131,7 +131,7 @@
             pkgs.rustc
             pkgs.clippy
             pkgs.rustfmt
-            # cmake isn't invoked on the MANIFOLD_CSG_LIB_DIR path (build.rs
+            # cmake isn't invoked on the MANIFOLD3D_LIB_DIR path (build.rs
             # returns before any cmake call), but keep it available for anyone
             # who unsets the override and falls back to the from-source build.
             pkgs.cmake
@@ -139,7 +139,7 @@
 
           # Drive the crate's offline hatch: link the pinned prebuilt manifold,
           # skipping the clone + C++ compile entirely.
-          MANIFOLD_CSG_LIB_DIR = manifoldLib;
+          MANIFOLD3D_LIB_DIR = manifoldLib;
           # dylib kind needs the lib dir on the runtime search path too.
           LD_LIBRARY_PATH = manifoldLib;
 
@@ -151,7 +151,7 @@
               else
                 "nixpkgs has ${pkgs.manifold.version}; built from the pinned tag"
             })"
-            echo "  (offline build via MANIFOLD_CSG_LIB_DIR - no manifold3d clone/compile)"
+            echo "  (offline build via MANIFOLD3D_LIB_DIR - no manifold3d clone/compile)"
           '';
         };
       }
