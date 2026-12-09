@@ -31,7 +31,7 @@ Nothing should be publishable from `next` by accident. A `-dev` version doesn't 
   - On `next`, it requires `publish = false` on the four crates.
   - On `main` and `3.5`, it forbids `publish = false` on them and pre-release versions. So the final `next` -> `main` merge can't bring the guard along and quietly block the release.
   - On `3.5`, the sys pair must also be 3.5.x and the safe pair 0.4.x. `3.5` is cut from `main` when 4.0 merges there, and keeps publishing 3.5.x until the repo is archived (see the [upstream-move plan](plans/upstream-move.md)).
-  - On every branch, a facade's dependency on its canonical crate must be an exact `=<version>` pin. The safe crate's dependency on the sys crate must be `~<version>` or `=<version>`, and a bare `<version>` is allowed only on the 3.x line. `scripts/test-publish-guard.py` proves these rules by mutation.
+  - On every branch, a facade's dependency on its canonical crate must be an exact `=<version>` pin. The safe crate's dependency on the sys crate must be `~<version>` or `=<version>`, and a bare `<version>` is allowed only on the 3.x line. A facade's own version must equal its canonical's. Those three are the only edges between the four, each once and in `[dependencies]`: any other, in any table including target-specific ones, fails. `scripts/test-publish-guard.py` proves these rules by mutation.
 - The publish skill refuses to run from any branch but `main` or `3.5`.
 
 ## CI lanes on `next`
