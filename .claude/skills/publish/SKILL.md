@@ -29,7 +29,7 @@ git status
 
 Must be on `main` or `3.5` with no uncommitted changes. Refuse to publish from any other branch.
 
-`3.5` is cut from `main` when manifold 4.0 merges there (see `docs/plans/upstream-move.md`), and publishes 3.5.x sys and 0.4.x safe crates only. Its copy of this skill keeps the publish order below. On `3.5`, compare against the highest published 3.5.x / 0.4.x version, not crates.io's `max_version`, which will be 4.x / 0.5.x once 0.5.0 ships. Use the sparse index instead of the commands in step 3 (it lists every version, one JSON object per line, and needs no User-Agent). Yanked versions count, because a yanked number can never be published again:
+`3.5` was cut from `main` before manifold 4.0 merged (see `docs/plans/upstream-move.md`), and publishes 3.5.x sys and 0.4.x safe crates only. Its own copy of this skill keeps the old publish order, with the `manifold-csg` names canonical. Use that copy there, not this one. On `3.5`, compare against the highest published 3.5.x / 0.4.x version, not crates.io's `max_version`, which will be 4.x / 0.5.x once 0.5.0 ships. Use the sparse index instead of the commands in step 3 (it lists every version, one JSON object per line, and needs no User-Agent). Yanked versions count, because a yanked number can never be published again:
 ```sh
 for c in ma/ni/manifold-csg-sys:3.5. ma/ni/manifold-csg:0.4.; do
   curl -sS "https://index.crates.io/${c%%:*}" | python3 -c "import json,sys; p=sys.argv[1]; v=[json.loads(l) for l in sys.stdin]; print(max((x['vers'] for x in v if x['vers'].startswith(p)), key=lambda s: tuple(map(int, s.split('.')))))" "${c##*:}"

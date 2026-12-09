@@ -7,9 +7,9 @@ migration guides live at the repo root and are linked below.
 Watch especially for **behavioral** changes marked below: these compile cleanly
 but change output, so the compiler will not catch them for you.
 
-## Unreleased (0.5.0, on the `next` branch)
+## 0.5.0
 
-Wraps upstream manifold 4.0.0. Not published yet. See the
+Carried by `manifold3d-sys` 4.0.0, which pins manifold v4.0.0. See the
 [migration guide](https://github.com/zmerlynn/manifold-csg/blob/main/MIGRATION_0.4.2_TO_0.5.0.md).
 
 ### Renamed

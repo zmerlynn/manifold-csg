@@ -4,10 +4,11 @@
 Runs the check on the real tree (must pass), then on copies of the sys crate
 or of the pinned header with one deliberate ABI break each (each must fail).
 Arguments are passed through to check-abi.py, so CI runs this with the same
---baseline as the real check. The mutations use spellings shared by the 3.5.x
-line on main and by next, so the same self-test works on both.
+--baseline as the real check (the 3.5 branch passes its 3.5.x baseline). The
+mutations use spellings shared by the 3.5.x and 4.x lines, so the same
+self-test works on both.
 
-    python3 scripts/abi/selftest.py [--baseline scripts/abi/baseline-main.json]
+    python3 scripts/abi/selftest.py [--baseline FILE]
 """
 
 import os

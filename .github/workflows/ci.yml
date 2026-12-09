@@ -2,9 +2,8 @@ name: CI
 
 on:
   push:
-    # next carries the manifold 4.0 port, see docs/next-branch.md. 3.5 is
-    # cut from main when 4.0 merges there, and keeps publishing 3.5.x.
-    branches: [main, next, "3.5"]
+    # 3.5 keeps publishing 3.5.x, from its own copy of this workflow.
+    branches: [main, "3.5"]
   pull_request:
 
 env:
@@ -21,8 +20,8 @@ jobs:
         with:
           components: rustfmt
       - run: cargo fmt --all --check
-      # Requires publish = false on next and forbids it (and pre-release
-      # versions) on main and 3.5, and checks the pins between the crates.
+      # Forbids publish = false and pre-release versions on main and 3.5,
+      # and checks the pins between the crates.
       # The test proves those rules by mutation. In this job because Format
       # is required on every branch.
       - name: Publish guard
@@ -50,41 +49,16 @@ jobs:
       # parameter, a changed callback, a new struct field), which would compile
       # on our side and break at runtime. check-abi.py compares types from
       # clang ASTs of the header and of cbindgen's rendering of our
-      # declarations, plus their layouts, on four target data models. main's
-      # 3.5.x declarations deliberately differ from their header in exact,
-      # listed ways (scripts/abi/baseline-main.json); next matches its header
-      # apart from scripts/abi/exceptions.json. The self-test re-proves the
-      # check still catches a few deliberate breaks.
+      # declarations, plus their layouts, on four target data models. They
+      # match the header apart from scripts/abi/exceptions.json. (The 3.5
+      # branch keeps its 3.5.x baseline in its own copy.) The self-test
+      # re-proves the check still catches a few deliberate breaks.
       - uses: taiki-e/install-action@v2
         with:
           tool: cbindgen@0.29.4
       - name: ABI check
         run: |
           $CLANG --version | head -1
-          branch="${GITHUB_BASE_REF:-$GITHUB_REF_NAME}"
-          args=()
-          # 3.5 is cut from main and keeps main's 3.5.x declarations.
-          if [ "$branch" = main ] || [ "$branch" = 3.5 ]; then
-            args=(--baseline scripts/abi/baseline-main.json)
-          fi
-          python3 scripts/check-abi.py "${args[@]}"
-          python3 scripts/abi/selftest.py "${args[@]}"
-      # PRs into main only exercise the baseline mode above. Run this
-      # branch's checker in strict mode against next's tree too, so a change
-      # to the checker cannot break next's check unseen. next keeps its own
-      # declarations and its own exceptions.json, which differs from main's
-      # because next's header differs; only the checker code is overlaid,
-      # with pins.py, which finds the sys crate by its links key whatever
-      # next names it.
-      - name: ABI check against next (strict mode)
-        if: (github.base_ref || github.ref_name) == 'main'
-        run: |
-          git fetch -q --depth=1 origin next:refs/remotes/origin/next
-          git worktree add -q --detach "$RUNNER_TEMP/next" origin/next
-          mkdir -p "$RUNNER_TEMP/next/scripts/abi"
-          cp scripts/check-abi.py scripts/pins.py "$RUNNER_TEMP/next/scripts/"
-          cp scripts/abi/cbindgen.toml scripts/abi/selftest.py "$RUNNER_TEMP/next/scripts/abi/"
-          cd "$RUNNER_TEMP/next"
           python3 scripts/check-abi.py
           python3 scripts/abi/selftest.py
       # upstream-watch.yml only runs weekly, so without this a syntax error in
@@ -136,17 +110,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      # next (and any branch stacked on it) carries a pre-release version
-      # and breaks the API on purpose, while this compares against the
-      # 0.4.x line on crates.io. Gate on the version rather than the branch
-      # name so stacked PRs skip too. main can't carry a pre-release
-      # version (the publish guard forbids it), so it always runs.
+      # A pre-release version is work in progress that may break the API on
+      # purpose, so skip it. Gate on the version rather than the branch name
+      # so stacked PRs skip too. main can't carry a pre-release version (the
+      # publish guard forbids it), so it always runs.
       - name: Gate
         id: gate
         run: |
           version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')
           if [[ "$version" == *-* ]]; then
-            echo "::notice::Skipping semver checks: $version is a pre-release (next branch)"
+            echo "::notice::Skipping semver checks: $version is a pre-release"
             echo "run=false" >> "$GITHUB_OUTPUT"
           else
             echo "run=true" >> "$GITHUB_OUTPUT"
@@ -168,7 +141,7 @@ jobs:
           restore-keys: ${{ runner.os }}-cargo-semver-${{ hashFiles('crates/manifold3d-sys/cache-version') }}-
       - name: Check semver
         if: steps.gate.outputs.run == 'true'
-        run: cargo semver-checks -p manifold3d
+        run: cargo semver-checks -p manifold3d -p manifold3d-sys
 
   deny:
     name: Deny
@@ -255,8 +228,8 @@ jobs:
       - uses: actions/checkout@v7
 
       # flake.nix fetches pinnedSrc by tag, so the flake can't evaluate a SHA
-      # pin. Skip off main (next and branches stacked on it) while the pin
-      # isn't a release tag. On main a SHA pin should still fail below.
+      # pin. Skip off main (a PR stacked on a SHA-pin branch, say) while the
+      # pin isn't a release tag. On main a SHA pin should still fail below.
       - name: Gate
         id: gate
         run: |

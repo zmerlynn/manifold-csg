@@ -19,8 +19,8 @@ the real one, silently. A strict one turns any reshaping into an error.
     python3 scripts/pins.py sys-dir           # the sys crate, from the root
 
 The sys crate is found by its `links = "manifold"` key rather than by name,
-so workflows on main that run against next's tree keep working when the
-crates are renamed there. Exactly one package under crates/ may carry it.
+so scripts keep working across a crate rename. Exactly one package under
+crates/ may carry it.
 """
 
 import functools

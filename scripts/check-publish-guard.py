@@ -5,13 +5,8 @@ The four published crates are `manifold-csg`, `manifold-csg-sys`,
 `manifold3d` and `manifold3d-sys`. `manifold3d-macros` is deprecated and
 must say `publish = false` everywhere (or be gone).
 
-- `next`: all four must say `publish = false`, so cargo itself refuses
-  `cargo publish` there, however it is run. A pre-release version does not
-  stop it: crates.io accepts those.
 - `main` and `3.5`: none of the four may say `publish = false` and none may
-  carry a pre-release suffix. That stops the final `next` -> `main` merge
-  from bringing the guard or a `-dev` version along and quietly blocking the
-  next release.
+  carry a pre-release suffix, so neither can quietly block a release.
 - `3.5` also keeps to the 3.5.x line: the sys pair is 3.5.x and the safe
   pair 0.4.x.
 - On every branch, each dependency between the four must match the crate it
@@ -31,9 +26,9 @@ docs/plans/upstream-move.md, section 9.
 
 The branch is the PR's base (GITHUB_BASE_REF) or else the pushed branch
 (GITHUB_REF_NAME), or the first argument when run by hand. Any other branch
-is not checked. See docs/next-branch.md.
+is not checked. See CLAUDE.md, "Publish guard".
 
-    python3 scripts/check-publish-guard.py next
+    python3 scripts/check-publish-guard.py main
 """
 
 import os
@@ -174,7 +169,7 @@ def main():
         branch = sys.argv[1]
     else:
         branch = os.environ.get("GITHUB_BASE_REF") or os.environ.get("GITHUB_REF_NAME", "")
-    if branch not in ("main", "next", "3.5"):
+    if branch not in ("main", "3.5"):
         print(f"publish guard: not checked on branch {branch!r}")
         return 0
 
@@ -194,10 +189,6 @@ def main():
     for name in CRATES:
         package = manifests[name]["package"]
         version = versions[name]
-        if branch == "next":
-            if not blocked(package):
-                problems.append(f"{name}: needs `publish = false` on next")
-            continue
         if blocked(package):
             problems.append(f"{name}: `publish = false` must not reach {branch}")
         if "-" in version:
@@ -217,7 +208,7 @@ def main():
     for p in problems:
         print(f"::error::{p}")
     if problems:
-        print("See docs/next-branch.md, 'Publish guard'.")
+        print("See CLAUDE.md, 'Publish guard'.")
         return 1
     print(f"publish guard: ok for {branch} ({len(CRATES)} crates)")
     return 0

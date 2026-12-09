@@ -1,7 +1,6 @@
 # Migrating from manifold-csg 0.4.2 to manifold3d 0.5.0
 
-**Status: not published yet.** 0.5.0 wraps upstream manifold 4.0.0 and is
-built on the `next` branch.
+0.5.0 wraps upstream manifold 4.0.0.
 
 Upstream's 4.0 work changes the C API under this crate (handles are no longer
 caller-allocated) and removes a few features outright. Most of that stays

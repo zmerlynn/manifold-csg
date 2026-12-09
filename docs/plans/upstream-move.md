@@ -15,20 +15,24 @@ because we live outside upstream, and to clean up names and versions.
 
 ## What exists today
 
-Crates (all owned on crates.io by zmerlynn):
+Crates (all owned on crates.io by zmerlynn). Phases 0 to 2 below are done:
+`main` ships the 4.x line, and the protected `3.5` branch the 3.5.x line.
 
-| Crate | Role | Published | Notes |
+| Crate | Role | 4.x line (`main`) | 3.5.x line (`3.5`) |
 |---|---|---|---|
-| `manifold-csg-sys` | raw FFI | 3.5.106 | wraps upstream 3.5.5. The patch is a running counter from 100 |
-| `manifold-csg` | safe API | 0.4.2 | independent semver |
-| `manifold3d-sys` | facade, `=` pin on `manifold-csg-sys` | 3.5.106 | name first published by NickUfer in 2024 |
-| `manifold3d` | facade, `=` pin on `manifold-csg` | 0.4.2 | same, and matches upstream's PyPI name |
-| `manifold3d-macros` | deprecated proc macro | 0.0.4 | NickUfer's, kept only to point at the migration |
-| `manifold-csg-playground` | browser demo, `publish = false` | - | deployed to this repo's Pages |
+| `manifold3d-sys` | raw FFI. On 3.5.x a facade of `manifold-csg-sys` | 4.0.0, wraps upstream 4.0.0 | 3.5.106 |
+| `manifold3d` | safe API. On 3.5.x a facade of `manifold-csg` | 0.5.0, independent semver | 0.4.2 |
+| `manifold-csg-sys` | facade, `=` pin on `manifold3d-sys`. On 3.5.x the real crate | 4.0.0 | 3.5.106, wraps upstream 3.5.5 with a running patch counter |
+| `manifold-csg` | facade, `=` pin on `manifold3d`. On 3.5.x the real crate | 0.5.0 | 0.4.2 |
+| `manifold3d-macros` | deprecated proc macro | removed | 0.0.4, `publish = false` |
+| `manifold-csg-playground` | browser demo, `publish = false` | - | - |
+
+The `manifold3d` names were first published by NickUfer in 2024. The
+history of the 4.0 port is on the `next-history` tag.
 
 The sys build script clones upstream at `MANIFOLD_VERSION` and builds it with
 cmake (skipping the build under docs.rs), or links a prebuilt library via
-`MANIFOLD_CSG_LIB_DIR`. For `wasm32-unknown-unknown` it builds through
+`MANIFOLD3D_LIB_DIR`. For `wasm32-unknown-unknown` it builds through
 `wasm-cxx-shim`, whose helper fetches manifold at `MANIFOLD_GIT_TAG`.
 
 Upstream: Apache-2.0. Bindings under `bindings/{c,python,wasm}`, each behind a
@@ -43,8 +47,9 @@ today). 3.5.x patch releases come from `v*-release` branches.
 - The `next` port (the 4.0 API) moves, not 3.5.x.
 - 4.0 ships from this repo first. When upstream tags v4.0.0, `next` pins it,
   merges into `main`, and we publish `manifold3d-sys` 4.0.0 and `manifold3d`
-  0.5.0 (plus the facades) the way we publish today. That keeps the exit in
-  `docs/next-branch.md`, and Rust 4.0 ships the day upstream 4.0 does.
+  0.5.0 (plus the facades) the way we publish today. That kept the exit in
+  `docs/next-branch.md` (now on the `next-history` tag), and Rust 4.0 ships
+  within days of upstream 4.0.
 - The rename, the env var renames and Apache-2.0 land on `next` before that,
   so users take one break, at 0.5.0, not a second one at the move.
 - The move then happens without a deadline. Upstream's new infra is proven
@@ -384,6 +389,8 @@ first upstream Rust release has shipped all four crates and the publish and
 recovery paths have worked once, not just because 4.0 was tagged. Existing crate versions stay downloadable.
 
 ## Phases
+
+Phases 0 to 2 are done.
 
 0. **Before the rename.**
    - On `main`: make `next-upstream.yml` and the "ABI check against next" step
