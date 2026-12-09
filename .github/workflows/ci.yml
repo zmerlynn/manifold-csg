@@ -22,9 +22,13 @@ jobs:
           components: rustfmt
       - run: cargo fmt --all --check
       # Requires publish = false on next and forbids it (and pre-release
-      # versions) on main. In this job because Format is required on both.
+      # versions) on main and 3.5, and checks the pins between the crates.
+      # The test proves those rules by mutation. In this job because Format
+      # is required on every branch.
       - name: Publish guard
-        run: python3 scripts/check-publish-guard.py
+        run: |
+          python3 scripts/check-publish-guard.py
+          python3 scripts/test-publish-guard.py
 
   api-coverage:
     name: API coverage
@@ -40,7 +44,7 @@ jobs:
       # undocumented and the Summary reporting 208 against 290), and a function
       # upstream added that we never bound (which hid meshgl backside/has_normals
       # for four releases). The second check fetches the pinned manifoldc.h, so
-      # this job needs network; MANIFOLD_CSG_HEADER overrides it with a local file.
+      # this job needs network; MANIFOLD3D_HEADER overrides it with a local file.
       - run: python3 scripts/check-api-coverage.py
       # The name check above cannot see a same-name change (a retyped
       # parameter, a changed callback, a new struct field), which would compile
@@ -59,7 +63,8 @@ jobs:
           $CLANG --version | head -1
           branch="${GITHUB_BASE_REF:-$GITHUB_REF_NAME}"
           args=()
-          if [ "$branch" = main ]; then
+          # 3.5 is cut from main and keeps main's 3.5.x declarations.
+          if [ "$branch" = main ] || [ "$branch" = 3.5 ]; then
             args=(--baseline scripts/abi/baseline-main.json)
           fi
           python3 scripts/check-abi.py "${args[@]}"

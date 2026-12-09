@@ -213,8 +213,9 @@ same way.
   `-sys`. Its first 4.0 release is 0.5.0, from this repo. 1.0 waits until the
   API settles. Its docs and README say which upstream version each release wraps.
 - Upstream minor releases can break the C API, but Cargo treats every 4.x
-  `-sys` as compatible. So `manifold3d` depends on `-sys` with a minor bound,
-  `~4.0` (`>=4.0.0, <4.1`). Every upstream minor then needs a safe release
+  `-sys` as compatible. So `manifold3d` depends on `-sys` with a minor bound
+  on the version it was built against, such as `~4.0.100`
+  (`>=4.0.100, <4.1`), which the publish guard enforces. Every upstream minor then needs a safe release
   with a new bound: 0.5.x if the safe API is unchanged, 0.6 if it breaks. The
   `-sys` docs tell direct users to depend with `~4.0` too, since `"4.0.0"`
   means `<5`.

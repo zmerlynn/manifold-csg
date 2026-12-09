@@ -20,7 +20,7 @@ v3.5.0 and went unbound until 3.5.105, because checks 2 and 3 only ever look
 at what we already bind.
 
 Check 1 reads the header over the network, since the pinned upstream source is
-not in a plain checkout. Point `MANIFOLD_CSG_HEADER` at a local `manifoldc.h`
+not in a plain checkout. Point `MANIFOLD3D_HEADER` at a local `manifoldc.h`
 to run offline; it is your job to make sure that file matches the pin.
 
 Run from the repo root. Exits non-zero with a diff on failure.
@@ -73,13 +73,13 @@ def strip_comments(text):
 
 
 def header_text(ref):
-    override = os.environ.get("MANIFOLD_CSG_HEADER")
+    override = pins.env("MANIFOLD3D_HEADER")
     if override:
         path = Path(override)
         try:
             return path.read_text()
         except OSError as e:
-            raise CheckError(f"cannot read MANIFOLD_CSG_HEADER={override}: {e}") from e
+            raise CheckError(f"cannot read MANIFOLD3D_HEADER={override}: {e}") from e
 
     url = HEADER_URL.format(ref=ref)
     last = None
@@ -90,7 +90,7 @@ def header_text(ref):
         except (urllib.error.URLError, OSError) as e:
             last = e
     raise CheckError(
-        f"cannot fetch {url}: {last}. Set MANIFOLD_CSG_HEADER to a local "
+        f"cannot fetch {url}: {last}. Set MANIFOLD3D_HEADER to a local "
         "manifoldc.h matching the pin to run this check offline."
     )
 
