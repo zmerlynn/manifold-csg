@@ -97,11 +97,11 @@ def main():
                 shutil.copytree(ROOT, case / "repo", ignore=shutil.ignore_patterns("target", ".git"))
                 crate = case / "repo" / mod.pins.SYS.relative_to(ROOT)
                 mutate(crate / "src/lib.rs", pattern, repl)
-                env["MANIFOLD_CSG_SYS_DIR"] = str(crate)
+                env["MANIFOLD3D_SYS_DIR"] = str(crate)
             else:
                 shutil.copytree(headers, case / "headers")
                 mutate(case / "headers/manifold" / target, pattern, repl)
-                env["MANIFOLD_CSG_HEADER_DIR"] = str(case / "headers")
+                env["MANIFOLD3D_HEADER_DIR"] = str(case / "headers")
             rc, out = run(args, env)
             fails = [line for line in out.splitlines() if line.startswith("FAIL")]
             hit = next((line for line in fails if re.search(expected, line)), None)
