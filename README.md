@@ -105,7 +105,7 @@ complete, runnable examples.
 
 ## Build requirements
 
-- Rust 1.85+
+- Rust 1.85+, or 1.89+ with the `nalgebra` feature (nalgebra 0.35 needs it)
 - git, cmake, a C++ compiler
 - First build clones manifold3d and compiles it from source; subsequent builds
   use the cached copy. Internet access is required for the initial clone.

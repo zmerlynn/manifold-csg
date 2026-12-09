@@ -10,7 +10,7 @@ whichever name you prefer.
 ## Quick start
 
 ```rust
-use manifold_csg::{Manifold, CrossSection, JoinType};
+use manifold_csg::Manifold;
 
 let cube = Manifold::cube(20.0, 20.0, 20.0, true);
 let hole = Manifold::cylinder(30.0, 5.0, 5.0, 32, false);

@@ -23,11 +23,17 @@ Carried by `manifold3d-sys` 4.0.0, which pins manifold v4.0.0. See the
 - The sys crate moves to 4.0.x and numbers its patch as
   `100 * upstream_patch + n`: upstream 4.0.0 is `4.0.0`, a binding fix on it
   `4.0.1`, upstream 4.0.1 `4.0.100`. Depend on it as `~4.0`.
+- 0.4.x and 0.5.0 cannot share one dependency graph. Both sys lines
+  declare `links = "manifold"`, so Cargo refuses to resolve a graph with
+  `manifold-csg-sys` 3.5.x and `manifold3d-sys` 4.0.x. Upgrade every
+  dependent together. Before upgrading, `cargo tree -i manifold-csg-sys@3.5`
+  lists them. Once the graph fails to resolve, `cargo tree` cannot run.
 - Emscripten users who read `DEP_MANIFOLD_LINK_ARGS` need a direct
   `manifold3d-sys` dependency. The `manifold-csg-sys` facade has no `links`
   key, so Cargo does not pass the variable through it.
 - The build env vars are renamed: `MANIFOLD_CSG_LIB_DIR` is now
-  `MANIFOLD3D_LIB_DIR`, and likewise `MANIFOLD3D_LIB_KIND` and
+  `MANIFOLD3D_LIB_DIR`, `MANIFOLD_CSG_LIB_KIND` is now
+  `MANIFOLD3D_LIB_KIND`, and `MANIFOLD_CSG_NO_SCCACHE` is now
   `MANIFOLD3D_NO_SCCACHE`. There is no fallback. If an old name is set, the
   build fails with a message naming the new one, so an upgrade never quietly
   builds the bundled C++ instead of linking your library.

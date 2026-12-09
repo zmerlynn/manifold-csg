@@ -29,6 +29,14 @@ name and change only the version:
 +manifold-csg = "0.5"
 ```
 
+0.4.x and 0.5.0 cannot share one dependency graph. Both sys lines declare
+`links = "manifold"`, so Cargo refuses to resolve a graph with
+`manifold-csg-sys` 3.5.x and `manifold3d-sys` 4.0.x in it. If one of your
+dependencies uses this crate too, it has to move to 0.5 with you. Before
+you change any version, `cargo tree -i manifold-csg-sys@3.5` lists everything
+that pulls in 0.4.x. Once the graph fails to resolve, `cargo tree` cannot run,
+so put the 0.4 requirement back to use it.
+
 The sys crate moves from 3.5.x to 4.0.x. If you depend on it directly, prefer
 `manifold3d-sys = "~4.0"`: upstream minor releases can break the C API, and
 Cargo would treat 4.1 as compatible with 4.0.
