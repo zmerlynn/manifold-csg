@@ -21,8 +21,6 @@ parallel = []
 # disabled).
 unstable-wasm-uu = []
 
-[build-dependencies]
-cmake = "0.1"
 
 [package.metadata.docs.rs]
 features = ["parallel"]
