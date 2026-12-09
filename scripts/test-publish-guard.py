@@ -137,6 +137,34 @@ def main():
                 text += "\n[dependencies]\n"
             path.write_text(text.replace("[dependencies]\n", f'[dependencies]\n{canon_safe} = "={SAFE_V}"\n', 1))
 
+        def facade_version(crate, new):
+            # Give a facade its own version, keeping its pin on the canonical.
+            def f(t):
+                edit(t / "crates" / crate / "Cargo.toml", r'^version(\.workspace = true| = "[^"]+")', f'version = "{new}"')
+            return f
+
+        def append(crate, text):
+            def f(t):
+                path = t / "crates" / crate / "Cargo.toml"
+                path.write_text(path.read_text() + text)
+            return f
+
+        def inherited(crate, key, spec, table="dependencies", replace=False):
+            # Declare `key` in [workspace.dependencies] and use it from
+            # crate's `table` with `key.workspace = true`.
+            def f(t):
+                root = t / "Cargo.toml"
+                text = root.read_text()
+                if "[workspace.dependencies]\n" not in text:
+                    text += "\n[workspace.dependencies]\n"
+                root.write_text(text.replace("[workspace.dependencies]\n", f"[workspace.dependencies]\n{key} = {spec}\n", 1))
+                path = t / "crates" / crate / "Cargo.toml"
+                if replace:
+                    edit(path, rf"^{re.escape(key)} = \{{.*$", f"{key}.workspace = true")
+                else:
+                    path.write_text(path.read_text() + f"\n[{table}]\n{key}.workspace = true\n")
+            return f
+
         def macros_publishable(t):
             edit(t / "crates/manifold3d-macros/Cargo.toml", r"^publish = false\n", "")
 
@@ -156,6 +184,14 @@ def main():
             ("4.x, safe on sys ~version", on_4x("~4.0.100"), "main", False, None),
             ("4.x, safe on sys bare", on_4x("4.0.100"), "main", True, "does not match"),
             ("4.x sys on 3.5", on_4x("~4.0.100"), "3.5", True, "is not on the 3.5.x line"),
+            ("sys facade at its own version", facade_version(facade_sys, "3.5.201"), "main", True, "differs from"),
+            ("safe facade at its own version", facade_version(facade_safe, "0.4.10"), "main", True, "differs from"),
+            ("extra edge in a target table", append(facade_safe, f'\n[target.\'cfg(unix)\'.dependencies]\n{canon_sys} = {{ path = "../{canon_sys}", version = "={SYS_V}" }}\n'), "main", True, "expected only"),
+            ("extra edge in dev-dependencies", append(canon_sys, f'\n[dev-dependencies]\n{canon_safe} = {{ path = "../{canon_safe}", version = "={SAFE_V}" }}\n'), "main", True, "must not depend"),
+            ("facade pinned twice, via alias", facade_line(f'{canon_sys} = {{ path = "../{canon_sys}", version = "={SYS_V}" }}\nalias = {{ package = "{canon_sys}", path = "../{canon_sys}", version = "={SYS_V}" }}'), "main", True, "2 times"),
+            ("facade pin inherited from the workspace", inherited(facade_sys, canon_sys, f'{{ path = "crates/{canon_sys}", version = "={SYS_V}" }}', replace=True), "main", False, None),
+            ("wrong facade pin inherited from the workspace", inherited(facade_sys, canon_sys, f'{{ path = "crates/{canon_sys}", version = "{SYS_V}" }}', replace=True), "main", True, "does not match"),
+            ("extra edge inherited through an alias", inherited(canon_sys, "rogue", f'{{ package = "{canon_safe}", path = "crates/{canon_safe}", version = "={SAFE_V}" }}', table="dev-dependencies"), "main", True, "must not depend"),
             ("macros publishable", macros_publishable, "main", True, "deprecated"),
             ("published crates on next", lambda t: None, "next", True, "needs `publish = false` on next"),
         ]
@@ -169,7 +205,11 @@ def main():
             mutate(tree)
             code, out = run(tree, branch)
             if expect_fail:
-                good = code != 0 and message in out
+                # A crash exits non-zero too, and its traceback can quote the
+                # expected text, so only a reported problem counts.
+                good = code == 1 and "Traceback" not in out and any(
+                    line.startswith("::error::") and message in line for line in out.splitlines()
+                )
             else:
                 good = code == 0
             print(f"test-publish-guard: {'ok' if good else 'FAILED'}: {name}")
