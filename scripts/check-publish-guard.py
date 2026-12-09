@@ -19,8 +19,11 @@ must say `publish = false` everywhere (or be gone).
   must be an exact `=<version>` pin, so the two ship in lockstep. The safe
   crate on the sys crate must be `~<version>` (what the 4.x line uses,
   since upstream minors can break the C API) or `=<version>`. A bare
-  `<version>` means any later minor, so only the 3.x line may use it. Otherwise a publish could ship a pin to a
-  version that does not exist, or a facade that drifts from its canonical.
+  `<version>` means any later minor, so only the 3.x line may use it.
+  Otherwise a publish could ship a pin to a version that does not exist, or
+  a facade that drifts from its canonical. A facade's own version must also
+  equal its canonical's, and no other edge between the four may exist, in
+  any dependency table, target-specific ones included.
 
 The freeze before the upstream cutover makes the four unpublishable on
 `main` again. That PR changes this script too. See
@@ -65,22 +68,39 @@ PARTNER = {
 }
 
 
-def internal_deps(manifest, versions):
-    """{target crate: requirement} for dependencies on the other three."""
-    deps = {}
-    for key, spec in manifest.get("dependencies", {}).items():
-        # `dep = "1.0"` is a bare requirement, and `alias = { package =
-        # "dep", ... }` renames one. Neither may slip past the check.
-        if isinstance(spec, str):
-            dep, req = key, spec
-        else:
-            dep, req = spec.get("package", key), spec.get("version")
-        if dep in versions:
-            deps[dep] = req
+DEP_TABLES = ("dependencies", "dev-dependencies", "build-dependencies")
+
+
+def dep_tables(manifest):
+    """(table name, table) for every dependency table, target-specific too."""
+    for t in DEP_TABLES:
+        yield t, manifest.get(t, {})
+    for cfg, target in manifest.get("target", {}).items():
+        for t in DEP_TABLES:
+            yield f"target.{cfg}.{t}", target.get(t, {})
+
+
+def internal_deps(manifest, versions, workspace_deps):
+    """[(table, target crate, requirement)] for every entry naming one of the four."""
+    deps = []
+    for table, entries in dep_tables(manifest):
+        for key, spec in entries.items():
+            # `dep.workspace = true` takes its package and version from the
+            # root's [workspace.dependencies], under the same key.
+            if isinstance(spec, dict) and spec.get("workspace") is True:
+                spec = workspace_deps.get(key, {})
+            # `dep = "1.0"` is a bare requirement, and `alias = { package =
+            # "dep", ... }` renames one. Neither may slip past the check.
+            if isinstance(spec, str):
+                dep, req = key, spec
+            else:
+                dep, req = spec.get("package", key), spec.get("version")
+            if dep in versions:
+                deps.append((table, dep, req))
     return deps
 
 
-def check_edges(manifests, versions):
+def check_edges(manifests, versions, workspace_deps):
     """The three dependencies between the four, in either naming layout.
 
     The canonical sys crate is the one with `links`. Its partner is the sys
@@ -106,20 +126,32 @@ def check_edges(manifests, versions):
     }
     problems = []
     for name in CRATES:
-        deps = internal_deps(manifests[name], versions)
+        entries = internal_deps(manifests[name], versions, workspace_deps)
         want = expected[name]
         if want is None:
-            for dep in deps:
+            for _, dep, _ in entries:
                 problems.append(f"{name}: must not depend on {dep}")
             continue
         target, kind = want
-        for dep in deps:
-            if dep != target:
-                problems.append(f"{name}: depends on {dep}, expected only {target}")
-        if target not in deps:
+        if kind == "exact" and versions[name] != versions[target]:
+            problems.append(
+                f"{name}: version {versions[name]} differs from {target} {versions[target]}, "
+                "but a facade ships at its canonical crate's version"
+            )
+        # The one expected edge, once, in [dependencies]. Anything else, an
+        # extra crate, a second entry or another table, is an extra edge.
+        matching = []
+        for table, dep, req in entries:
+            if dep == target and table == "dependencies":
+                matching.append(req)
+            else:
+                problems.append(f"{name}: depends on {dep} in [{table}], expected only {target} in [dependencies]")
+        if not matching:
             problems.append(f"{name}: has no dependency on {target}")
             continue
-        req, version = deps[target], versions[target]
+        if len(matching) > 1:
+            problems.append(f"{name}: depends on {target} {len(matching)} times, expected once")
+        req, version = matching[0], versions[target]
         if kind == "exact":
             ok = req == f"={version}"
         else:
@@ -146,7 +178,8 @@ def main():
         print(f"publish guard: not checked on branch {branch!r}")
         return 0
 
-    workspace_version = load(ROOT / "Cargo.toml")["workspace"]["package"]["version"]
+    workspace = load(ROOT / "Cargo.toml")["workspace"]
+    workspace_version = workspace["package"]["version"]
     problems = []
     manifests = {}
     versions = {}
@@ -174,7 +207,7 @@ def main():
             if not version.startswith(line):
                 problems.append(f"{name}: {version} is not on the {line}x line that 3.5 publishes")
 
-    problems += check_edges(manifests, versions)
+    problems += check_edges(manifests, versions, workspace.get("dependencies", {}))
 
     for name in DEPRECATED:
         path = ROOT / "crates" / name / "Cargo.toml"
