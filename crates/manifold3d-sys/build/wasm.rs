@@ -28,8 +28,8 @@ use std::{
 // build.rs instead of a cmake file).
 
 const WASM_CXX_SHIM_GIT: &str = "https://github.com/zmerlynn/wasm-cxx-shim.git";
-// v0.8.0's tested pin is manifold master 2cac6b03 (pre-4.0). `next` pins a
-// later master commit, f2ac962f, which v0.8.0 also builds. build.rs passes
+// v0.8.0's tested pin is manifold master 2cac6b03 (pre-4.0). We pin the
+// later v4.0.0 tag. build.rs passes
 // `-DMANIFOLD_GIT_TAG=<our pin>` (below), so the wasm-uu lane builds our pin
 // even when the two drift apart.
 //

@@ -9,7 +9,7 @@ but change output, so the compiler will not catch them for you.
 
 ## Unreleased (0.5.0, on the `next` branch)
 
-Tracks upstream manifold master on its way to 4.0. Not published yet. See the
+Wraps upstream manifold 4.0.0. Not published yet. See the
 [migration guide](https://github.com/zmerlynn/manifold-csg/blob/main/MIGRATION_0.4.2_TO_0.5.0.md).
 
 ### Renamed
@@ -121,6 +121,14 @@ Mesh layout and IDs:
 - `MeshGL::face_id` / `MeshGL64::face_id` are empty unless the input
   carried face IDs. Upstream no longer fills them from its coplanar-face
   calculation.
+- Input face IDs above `i32::MAX` (`2147483647`) now fail construction with
+  `InvalidConstruction`, for `MeshGL` and `MeshGL64` alike.
+- `Manifold::warp` and `Manifold::warp_batch` drop smoothing tangents and
+  recorded-normal run flags, so later refinement does not use directions
+  from the old surface. Property values, including earlier normals, are
+  kept. Call `calculate_normals` and `smooth_by_normals` after warping to
+  smooth again, or use `transform` for an affine change that should keep
+  them.
 - `RayHit::face_id` is now a `u32` input face ID (as in
   `MeshGL::face_id`), not an internal triangle index, and the new
   `RayHit::original_id` names the input mesh. Both are 0 for an untracked
@@ -162,12 +170,16 @@ Other:
   query on an already evaluated manifold) keeps the progress of its last
   evaluation. It used to reset. A new context reads `1.0`.
 - Upstream kernel fixes change output for some inputs:
-  `calculate_curvature` (finite for nearly collinear edges, obtuse
-  dihedral angles kept), `CrossSection::offset` with `Miter` / `Square`
-  joins and very short edges, `cylinder` with an extreme taper ratio,
-  `CrossSection::mirror` with a tiny or huge normal, `hull` / `hull_pts`
-  on near-coplanar points, `min_gap` at large or small model scales, and
-  boolean triangle orientation cleanup.
+  `calculate_curvature` (finite for nearly collinear or zero-length edges,
+  obtuse dihedral angles kept), `CrossSection::offset` with `Miter` /
+  `Square` joins and very short edges, `cylinder` with an extreme taper
+  ratio, `CrossSection::mirror` with a tiny or huge normal, `hull` /
+  `hull_pts` on near-coplanar points, `min_gap` at large or small model
+  scales, boolean triangle orientation cleanup, `cube` and `square` with
+  tiny positive sizes (kept, where they used to come out empty),
+  refinement of faceted or mixed smooth meshes after they are joined,
+  winding and normals under extreme reflecting transforms, and `level_set`
+  with very large opposite samples.
 
 ### New
 
@@ -178,8 +190,8 @@ Other:
   builders on `MeshGLOptions` / `MeshGL64Options`.
 - `Manifold::warp_batch` and `CrossSection::warp_batch`, which call the
   closure once with every vertex instead of once per vertex.
-- `Manifold::winding_number`, `Manifold::remove_degenerates` and
-  `manifold_version`.
+- `Manifold::winding_number`, `CrossSection::winding_number`,
+  `Manifold::remove_degenerates` and `manifold_version`.
 
 ### Raw sys
 

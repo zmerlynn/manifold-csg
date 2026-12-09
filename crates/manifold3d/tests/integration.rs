@@ -409,6 +409,18 @@ fn cross_section_circle_area() {
 }
 
 #[test]
+fn cross_section_winding_number() {
+    // A 10x10 square with a centered 4x4 hole.
+    let cs =
+        CrossSection::square(10.0, 10.0, true).difference(&CrossSection::square(4.0, 4.0, true));
+    assert_eq!(cs.winding_number(4.0, 0.0), 1);
+    assert_eq!(cs.winding_number(0.0, 0.0), 0, "inside the hole");
+    assert_eq!(cs.winding_number(20.0, 0.0), 0, "outside");
+    assert_eq!(cs.winding_number(f64::NAN, 0.0), 0);
+    assert_eq!(CrossSection::default().winding_number(0.0, 0.0), 0);
+}
+
+#[test]
 fn cross_section_from_polygons() {
     let square = vec![vec![[0.0, 0.0], [10.0, 0.0], [10.0, 10.0], [0.0, 10.0]]];
     let cs = CrossSection::from_polygons(&square);
@@ -2805,6 +2817,61 @@ fn meshgl_options_run_transform_flags_and_face_id_round_trip() {
 }
 
 #[test]
+fn face_ids_above_i32_max_fail_construction() {
+    let cube = Manifold::cube(1.0, 1.0, 1.0, false);
+    let (verts, n_props, indices) = cube.to_mesh_f32();
+    let n_tri = indices.len() / 3;
+    let build = |id: u32| {
+        let ids = vec![id; n_tri];
+        let mesh = MeshGL::new_with_options(
+            &verts,
+            n_props,
+            &indices,
+            MeshGLOptions::new().face_id(&ids),
+        )
+        .expect("the mesh accepts any u32");
+        Manifold::from_meshgl(&mesh)
+    };
+    assert!(build(i32::MAX as u32).is_ok());
+    assert!(build(i32::MAX as u32 + 1).is_err());
+
+    let (verts, n_props, indices) = cube.to_mesh_f64();
+    let build64 = |id: u64| {
+        let ids = vec![id; n_tri];
+        let mesh = MeshGL64::new_with_options(
+            &verts,
+            n_props,
+            &indices,
+            MeshGL64Options::new().face_id(&ids),
+        )
+        .expect("the mesh accepts any u64");
+        Manifold::from_meshgl64(&mesh)
+    };
+    assert!(build64(i32::MAX as u64).is_ok());
+    assert!(build64(i32::MAX as u64 + 1).is_err());
+}
+
+#[test]
+fn warp_drops_tangents_and_normal_flags_but_keeps_properties() {
+    let smoothed = Manifold::sphere(1.0, 16)
+        .calculate_normals(60.0)
+        .smooth_by_normals();
+    let before = smoothed.to_meshgl64();
+    assert!(!before.halfedge_tangent().is_empty());
+    assert!(before.has_normals(0));
+
+    for warped in [
+        smoothed.warp(|x, y, z| [x, y, z]),
+        smoothed.warp_batch(|_| {}),
+    ] {
+        let after = warped.to_meshgl64();
+        assert!(after.halfedge_tangent().is_empty());
+        assert!(!after.has_normals(0));
+        assert_eq!(after.num_prop(), before.num_prop());
+    }
+}
+
+#[test]
 fn meshgl64_options_reject_bad_face_id_and_unrun_metadata() {
     let verts: Vec<f64> = vec![0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0];
     let indices: Vec<u64> = vec![0, 1, 2];
@@ -3223,7 +3290,7 @@ fn smooth_by_normals_treats_channels_past_num_prop_as_missing() {
     assert!(!smoothed.is_empty());
 }
 
-// ── upstream master (pre-4.0) additions ──────────────────────────────────────────
+// ── upstream 4.0 additions ──────────────────────────────────────────
 
 #[test]
 fn winding_number_inside_and_outside() {
@@ -3235,7 +3302,7 @@ fn winding_number_inside_and_outside() {
 
 #[test]
 fn primitives_share_original_id_zero() {
-    // On upstream master (pre-4.0), primitives start with original ID 0, so their
+    // In upstream 4.0, primitives start with original ID 0, so their
     // faces can merge across inputs. as_original(-1) asks for a unique ID.
     let cube = Manifold::cube(2.0, 2.0, 2.0, true);
     assert_eq!(cube.original_id(), 0);
@@ -3483,10 +3550,9 @@ fn empty_profiles_give_empty_without_error() {
 
 #[test]
 fn manifold_version_matches_the_pin() {
-    // The pinned master commit's CMakeLists.txt still says 3.5.1. Update this
-    // when a pin move changes that, so a build linking some other manifold
-    // fails here.
-    assert_eq!(manifold3d::manifold_version(), [3, 5, 1]);
+    // The pinned tag's CMakeLists.txt says 4.0.0. Update this when a pin move
+    // changes that, so a build linking some other manifold fails here.
+    assert_eq!(manifold3d::manifold_version(), [4, 0, 0]);
 }
 
 #[test]

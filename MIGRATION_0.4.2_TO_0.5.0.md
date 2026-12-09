@@ -1,8 +1,7 @@
 # Migrating from manifold-csg 0.4.2 to manifold3d 0.5.0
 
-**Status: in progress.** 0.5.0 tracks upstream manifold master on its way to
-4.0 and is built on the `next` branch. It is not published yet, and this guide
-grows with each breaking change that lands there.
+**Status: not published yet.** 0.5.0 wraps upstream manifold 4.0.0 and is
+built on the `next` branch.
 
 Upstream's 4.0 work changes the C API under this crate (handles are no longer
 caller-allocated) and removes a few features outright. Most of that stays
@@ -309,6 +308,18 @@ rather than the text.
 coplanar-face calculation when no input carried face IDs. Now they are empty
 in that case. Input face IDs still carry through to the output.
 
+Input face IDs must be at most `i32::MAX`, for `MeshGL` and `MeshGL64` alike.
+`new_with_options` still accepts larger ones, but `Manifold::from_meshgl*`
+then fails with `InvalidConstruction`.
+
+## Behavioral: `warp` drops smoothing
+
+`Manifold::warp` and `warp_batch` now drop smoothing tangents and
+recorded-normal run flags, so a later `refine` does not use directions from
+the old surface. Property values, including earlier normals, are kept. Call
+`calculate_normals` and `smooth_by_normals` after warping to smooth again, or
+use `transform` for an affine change that should keep them.
+
 ## CrossSection
 
 - `FillRule::Negative` is gone. Reverse each contour and use
@@ -360,7 +371,7 @@ triangles has to find the triangle another way.
 
 ## New
 
-- `Manifold::winding_number(point)`.
+- `Manifold::winding_number(point)` and `CrossSection::winding_number(x, y)`.
 - `Manifold::with_precision`, `precision` and `MIN_RELATIVE_PRECISION` (see
   above).
 - `Manifold::remove_degenerates`.
@@ -460,6 +471,9 @@ If you would rather hand this to an assistant, the following is enough context:
 >   was built with its own normals in channels 3-5, do not recompute them:
 >   set bit 1 in `run_flags` on the MeshGL options instead, and ask me if
 >   unsure which case applies.
+> - `warp` and `warp_batch` now drop smoothing tangents. Where a warp is
+>   followed by `refine` and relied on earlier smoothing, add
+>   `calculate_normals(angle)` and `smooth_by_normals()` after the warp.
 > - `Manifold::smooth_f32`, `smooth_f64`, `smooth_f64_with_context` and
 >   `smooth_out` are gone. Use `smooth_by_normals` (after
 >   `calculate_normals` if needed), or pass halfedge tangents through
