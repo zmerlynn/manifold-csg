@@ -1,10 +1,7 @@
 #!/usr/bin/env python3
 """Report when the release tags this crate pins have fallen behind upstream.
 
-It looks at:
-
-  1. MANIFOLD_VERSION           vs the newest elalish/manifold release
-  2. WASM_CXX_SHIM_TAG          vs the newest wasm-cxx-shim release
+It compares MANIFOLD_VERSION with the newest elalish/manifold release.
 
 Whether flake.lock's nixpkgs ships the pinned manifold is not checked here.
 flake.nix builds the pinned tag itself when it does not, and
@@ -51,7 +48,6 @@ import pins  # noqa: E402
 
 UA = "manifold-csg-upstream-watch (+https://github.com/zmerlynn/manifold-csg)"
 MANIFOLD = "elalish/manifold"
-SHIM = "zmerlynn/wasm-cxx-shim"
 
 # Plain release tags only: `v3.5.2` or `3.5.2`. Anything with a pre-release or
 # build suffix, and anything SHA-shaped, is deliberately not comparable here.
@@ -184,19 +180,14 @@ def main():
         except Exception as e:  # noqa: BLE001 - transient: network, DNS, 5xx
             errors.append(f"- **{label}**: lookup failed, status unknown ({e})")
 
-    for label, key, repo in (
-        ("manifold3d", "manifold", MANIFOLD),
-        ("wasm-cxx-shim", "shim", SHIM),
-    ):
-        run(label, lambda k=key, r=repo, l=label: check_pin(l, k, r))
+    run("manifold3d", lambda: check_pin("manifold3d", "manifold", MANIFOLD))
 
     out = []
     if findings:
         out.append("Needs attention:\n")
         out.append("\n".join(findings))
         out.append(
-            "\nBefore bumping `MANIFOLD_VERSION`, check that `wasm-cxx-shim` "
-            "supports the new pin, and update `pinnedSrc` in `flake.nix` "
+            "\nWhen bumping `MANIFOLD_VERSION`, update `pinnedSrc` in `flake.nix` "
             "(version + hash) or the `nix-offline` lane fails to evaluate. "
             "Do not wait for nixpkgs. See the Versioning section of CLAUDE.md."
         )

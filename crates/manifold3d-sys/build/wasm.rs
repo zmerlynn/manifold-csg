@@ -6,53 +6,35 @@ use std::{
 
 // ── wasm32-unknown-unknown build path ────────────────────────────────────
 //
-// Bare wasm — no WASI, no Emscripten. Targets the wasm-bindgen Rust web
-// ecosystem (Bevy, Leptos, Yew, etc., once wasm-bindgen lands emscripten
-// support; usable today by any wasm-bindgen-style consumer that doesn't
-// need wasm-bindgen itself). Depends on `wasm-cxx-shim` for the C/C++
-// runtime layer that wasm32-unknown-unknown is missing (no libc, no
-// libcxx, no libcxxabi).
+// Bare wasm, with no WASI and no Emscripten. Targets the wasm-bindgen Rust
+// web ecosystem, and any consumer that loads a plain .wasm.
 //
-// The build path here is fundamentally different from the host/emscripten
-// path: a different toolchain (clang via wasm-cxx-shim's toolchain file),
-// different cmake flags (-fno-exceptions, -fno-rtti, -nostdlib, -nostdinc++,
-// MANIFOLD_PAR=OFF, etc.), manifold's iostream gating, and a libcxx-extras.cpp consumer-side file that
-// provides the libc++ source-file symbols (shared_ptr internals, etc.)
-// the shim deliberately doesn't ship.
+// That target has no libc, libc++ or libc++abi. This crate fills the gap
+// itself:
+//   - wasm32-uu/libc-include/  the C headers manifold and libc++ compile
+//                              against (trimmed from musl)
+//   - wasm32-uu/include/       our __config_site, <mutex> and <memory>
+//                              overrides for libc++'s headers
+//   - wasm32-uu/runtime/ and   the libc++ ABI glue, the stdio stubs and
+//     libcxx-extras.cpp        libc.c (the weak C names), built into
+//                              libmanifold_wasm_rt.a below
+//   - src/wasm_uu_rt.rs        the private bodies behind libc.c: the
+//                              allocator over std::alloc, abort, and the
+//                              four libm functions Rust lacks
+// Rust's compiler_builtins supplies the rest: memcpy and the other mem
+// functions, strlen, and the rest of the libm manifold calls.
 //
-// See docs/plans/wasm-unknown-unknown.md for the design and
-// `crates/manifold3d-sys/wasm32-uu/` for the vendored helper files.
-//
-// Reference implementation: wasm-cxx-shim's
-// `test/manifold-link/CMakeLists.txt` (the same recipe, expressed as a
-// build.rs instead of a cmake file).
+// manifold itself is the same clone as the host build, configured with
+// wasm32-uu/toolchain.cmake, -fno-exceptions -fno-rtti, MANIFOLD_PAR=OFF
+// and MANIFOLD_NO_IOSTREAM=ON. See docs/plans/wasm-unknown-unknown.md.
 
-const WASM_CXX_SHIM_GIT: &str = "https://github.com/zmerlynn/wasm-cxx-shim.git";
-// v0.8.0's tested pin is manifold master 2cac6b03 (pre-4.0). We pin the
-// later v4.0.0 tag. build.rs passes
-// `-DMANIFOLD_GIT_TAG=<our pin>` (below), so the wasm-uu lane builds our pin
-// even when the two drift apart.
-//
-// The shim's helper ships no carry-patches for default-pin builds (it passes
-// GIT_TAG straight to FetchContent, and patches only arrive via the caller's
-// EXTRA_MANIFOLD_PATCHES, which we do not pass), so no patch can fail to
-// apply against a newer manifold. What the shim does supply is the
-// libc++/libc surface manifold compiles against, plus the reference copies
-// of the files in wasm32-uu/ (__config_site, the <mutex> stub,
-// libcxx-extras.cpp), which we keep in step with the shim's
-// test/manifold-link/. A newer manifold reaching for something the shim
-// lacks breaks the wasm-uu CI lane directly.
-//
-// If it does break, the fix is either (a) a shim release that covers the
-// new pin, or (b) pin this lane back and cfg-gate any newer-only FFI on
-// `not(all(target_arch = "wasm32", target_os = "unknown"))`. See
-// CLAUDE.md "Versioning" / "Pin / shim follow-ups".
-//
-// Keep the line below exactly this shape: `const WASM_CXX_SHIM_TAG: &str =
-// "...";`, alone on its line, with no trailing comment, and declared only
-// once. scripts/pins.py reads it by matching that exact line, for the
-// upstream-watch check.
-const WASM_CXX_SHIM_TAG: &str = "v0.8.0";
+/// The C names in `wasm32-uu/runtime/libc.c` that Rust's
+/// `compiler_builtins` may define too. Each wrapper there is behind
+/// `#ifndef MANIFOLD3D_BUILTINS_HAS_<name>`, and the runtime compile
+/// defines that macro for each name the target's `compiler_builtins`
+/// already has (see [`builtins_symbols`]), so we never define a symbol
+/// twice (unless that rlib cannot be read, which warns).
+const BUILTINS_GATED: &[&str] = &["frexp", "nextafter", "remquo", "scalbn"];
 
 /// Diagnostic context populated up-front in `build_wasm_unknown_unknown()`,
 /// passed to `bail_with_diagnostics()` so cmake/clang failures emit the
@@ -128,8 +110,7 @@ fn bail_with_diagnostics(ctx: &BuildContext, stage: &str, build_dir: &Path) -> !
 /// even on a successful resolve (which still might be wrong — e.g. an
 /// LLVM that's too old, or a libc++ that doesn't actually match).
 ///
-/// Mirrors wasm-cxx-shim's toolchain-wasm32.cmake discovery ladder so we
-/// pick the same LLVM the cmake build is using. Order:
+/// Order:
 ///   1. `WASM_CXX_SHIM_LLVM_BIN_DIR` env var (explicit override)
 ///   2. Common per-platform locations:
 ///        - macOS: /opt/homebrew/opt/llvm[@N]/bin
@@ -137,8 +118,9 @@ fn bail_with_diagnostics(ctx: &BuildContext, stage: &str, build_dir: &Path) -> !
 ///   3. PATH lookup (Apple's stock clang lacks libc++ headers, so this is
 ///      a last resort)
 ///
-/// `WASM_CXX_SHIM_LIBCXX_HEADERS` env var separately overrides just the
-/// header path, for cases where the user wants a non-default libc++.
+/// `WASM_CXX_SHIM_LIBCXX_HEADERS` overrides the libc++ header path, for
+/// cases where the user wants a non-default libc++. When it is set, the
+/// ladder above is skipped and `clang++` (or `clang`) comes from PATH.
 fn find_llvm() -> (PathBuf, PathBuf, Vec<PathBuf>) {
     let candidates = candidate_llvm_bin_dirs();
 
@@ -173,7 +155,7 @@ fn find_llvm() -> (PathBuf, PathBuf, Vec<PathBuf>) {
          Tried: {candidates:?}\n\
          Install via:\n\
          \x20  - macOS:  brew install llvm  (then add to PATH per brew's instructions)\n\
-         \x20  - Debian: apt install clang-20 lld-20 libc++-20-dev libc++abi-20-dev\n\
+         \x20  - Debian: apt install clang-20 llvm-20 libc++-20-dev\n\
          Or set WASM_CXX_SHIM_LLVM_BIN_DIR to the directory containing clang++\n\
          (and ensure ../include/c++/v1 contains libc++ headers).\n\
          See docs/plans/wasm-unknown-unknown.md."
@@ -209,7 +191,7 @@ fn candidate_llvm_bin_dirs() -> Vec<PathBuf> {
     if let Ok(d) = env::var("WASM_CXX_SHIM_LLVM_BIN_DIR") {
         out.push(PathBuf::from(d));
     }
-    // Newest first; first match wins. Mirrors the toolchain file's range.
+    // Newest first; first match wins. diagnose.sh walks the same list.
     for v in [22, 21, 20, 19, 18] {
         // macOS Homebrew (Apple Silicon and Intel)
         out.push(PathBuf::from(format!("/opt/homebrew/opt/llvm@{v}/bin")));
@@ -271,8 +253,7 @@ pub fn build_wasm_unknown_unknown() {
     }
     println!(
         "cargo:warning=manifold3d-sys: wasm32-unknown-unknown support is \
-         provisional. manifold built via the wasm-cxx-shim helper; \
-         no exception runtime; OBJ I/O disabled. See README for details."
+         provisional. It has no exception runtime, and OBJ I/O is disabled. See README for details."
     );
     // Env vars that influence toolchain selection. Without these,
     // Cargo treats them as untracked and may skip rerunning build.rs
@@ -320,104 +301,77 @@ pub fn build_wasm_unknown_unknown() {
         );
     }
 
-    // ---- Stage 1: clone + build wasm-cxx-shim ---------------------------
-
-    let shim_src = out_dir.join("wasm-cxx-shim-src");
-    let shim_build = out_dir.join("wasm-cxx-shim-build");
-    let shim_stamp = out_dir.join(".shim-version-stamp");
-    let shim_old = std::fs::read_to_string(&shim_stamp).unwrap_or_default();
-    if shim_old.trim() != WASM_CXX_SHIM_TAG && shim_src.exists() {
-        let _ = std::fs::remove_dir_all(&shim_src);
-        let _ = std::fs::remove_dir_all(&shim_build);
-    }
-    if !shim_src.join("CMakeLists.txt").exists() {
-        // Partial clone from a previous failed run? Wipe and retry.
-        if shim_src.exists() {
-            let _ = std::fs::remove_dir_all(&shim_src);
-        }
-        let status = Command::new("git")
-            .args([
-                "clone",
-                "--depth",
-                "1",
-                "--branch",
-                WASM_CXX_SHIM_TAG,
-                WASM_CXX_SHIM_GIT,
-                shim_src.to_str().unwrap(),
-            ])
-            .status()
-            .expect("failed to run git clone for wasm-cxx-shim");
-        assert!(status.success(), "git clone wasm-cxx-shim failed");
-        let _ = std::fs::write(&shim_stamp, WASM_CXX_SHIM_TAG);
-    }
-
-    let shim_toolchain = shim_src.join("cmake/toolchain-wasm32.cmake");
-    assert!(
-        shim_toolchain.exists(),
-        "wasm-cxx-shim missing toolchain at {}",
-        shim_toolchain.display()
-    );
-
-    if !shim_build.join("libc/libwasm-cxx-shim-libc.a").exists() {
-        let status = Command::new("cmake")
-            .args([
-                "-S",
-                shim_src.to_str().unwrap(),
-                "-B",
-                shim_build.to_str().unwrap(),
-                &format!("-DCMAKE_TOOLCHAIN_FILE={}", shim_toolchain.display()),
-                "-DCMAKE_BUILD_TYPE=Release",
-            ])
-            .args(crate::cmake_launcher_args())
-            .status()
-            .expect("failed to run cmake configure for wasm-cxx-shim");
-        if !status.success() {
-            bail_with_diagnostics(&ctx, "wasm-cxx-shim cmake configure", &shim_build);
-        }
-
-        let status = Command::new("cmake")
-            .args([
-                "--build",
-                shim_build.to_str().unwrap(),
-                "--config",
-                "Release",
-            ])
-            .args(super::cmake_parallel_args())
-            .status()
-            .expect("failed to run cmake build for wasm-cxx-shim");
-        if !status.success() {
-            bail_with_diagnostics(&ctx, "wasm-cxx-shim cmake build", &shim_build);
-        }
-    }
-
-    // ---- Stage 2: build manifold via the shim's helper -----------------
+    // ---- Stage 1: fetch manifold ---------------------------------------
     //
-    // The shim's `wasm_cxx_shim_add_manifold()` helper owns the high-
-    // change-rate parts of the integration cocktail: FetchContent of
-    // manifold (with tested-pin defaults and manifold's CMake options). Our wrapper at
-    // wasm32-uu/CMakeLists.txt sets up the consumer-side `-isystem`
-    // chain (libc++ headers + our `__config_site` override + the
-    // `<mutex>` stub) and calls the helper. See WASM_CXX_SHIM_TAG above
-    // for the pinned version.
-
+    // The same clone (and carry-patches) as the host build. Cargo gives
+    // each target its own OUT_DIR, so the two never share a clone or a
+    // cmake cache.
+    let manifold_src = out_dir.join("manifold-src");
     let manifold_build = out_dir.join("manifold-build-wasm32-uu");
+    let patches_dir = manifest_dir.join("patches");
+    crate::fetch::fetch(&out_dir, &manifold_src, &manifold_build, &patches_dir);
+
+    // ---- Stage 2: configure + build manifold ----------------------------
+    //
+    // The include chain, highest priority first:
+    //   wasm32-uu/include      our __config_site, <mutex> and <memory>
+    //                          overrides, which must shadow libc++'s
+    //   <llvm>/include/c++/v1  libc++'s headers
+    //   wasm32-uu/libc-include the C headers (trimmed from musl)
+    // -nostdlibinc drops the host's system include dirs but keeps clang's
+    // resource dir, for <stddef.h> and friends.
+    let inc = wasm_dir.join("include");
+    let libc_inc = wasm_dir.join("libc-include");
+    // Paths go to cmake as include directories, and to clang as separate
+    // arguments, never inside a flags string, so a path with a space in it
+    // stays one argument.
+    let c_flags = ["-nostdlib", "-nostdlibinc"];
+    let cxx_flags = [
+        "-fno-exceptions",
+        "-fno-rtti",
+        "-nostdlib",
+        "-nostdinc++",
+        "-nostdlibinc",
+    ];
+    let c_includes = [&libc_inc];
+    let cxx_includes = [&inc, &libcxx_headers, &libc_inc];
+    let clang = sibling_tool(&clangpp, "clang");
+    let llvm_ar = sibling_tool(&clangpp, "llvm-ar");
+    let llvm_ranlib = sibling_tool(&clangpp, "llvm-ranlib");
 
     let status = Command::new("cmake")
         .args([
             "-S",
-            wasm_dir.to_str().unwrap(),
+            manifold_src.to_str().unwrap(),
             "-B",
             manifold_build.to_str().unwrap(),
-            &format!("-DCMAKE_TOOLCHAIN_FILE={}", shim_toolchain.display()),
+            &format!(
+                "-DCMAKE_TOOLCHAIN_FILE={}",
+                wasm_dir.join("toolchain.cmake").display()
+            ),
+            &format!("-DCMAKE_C_COMPILER={}", clang.display()),
+            &format!("-DCMAKE_CXX_COMPILER={}", clangpp.display()),
+            &format!("-DCMAKE_AR={}", llvm_ar.display()),
+            &format!("-DCMAKE_RANLIB={}", llvm_ranlib.display()),
+            &format!("-DCMAKE_C_FLAGS={}", c_flags.join(" ")),
+            &format!("-DCMAKE_CXX_FLAGS={}", cxx_flags.join(" ")),
+            &format!(
+                "-DCMAKE_C_STANDARD_INCLUDE_DIRECTORIES={}",
+                cmake_list(&c_includes)
+            ),
+            &format!(
+                "-DCMAKE_CXX_STANDARD_INCLUDE_DIRECTORIES={}",
+                cmake_list(&cxx_includes)
+            ),
             "-DCMAKE_BUILD_TYPE=Release",
-            &format!("-DWASM_CXX_SHIM_DIR={}", shim_src.display()),
-            &format!("-DWASM32_UU_INC_DIR={}", wasm_dir.join("include").display()),
-            &format!("-DLIBCXX_HEADERS={}", libcxx_headers.display()),
-            // Override the shim's tested-pin default so wasm-uu builds
-            // against the same manifold pin as host. Otherwise our FFI
-            // declarations target the host's (newer) C API surface and
-            // the wasm link fails with unresolved imports.
-            &format!("-DMANIFOLD_GIT_TAG={}", crate::MANIFOLD_VERSION),
+            "-DBUILD_SHARED_LIBS=OFF",
+            "-DMANIFOLD_CBIND=ON",
+            "-DMANIFOLD_TEST=OFF",
+            "-DMANIFOLD_PYBIND=OFF",
+            "-DMANIFOLD_JSBIND=OFF",
+            "-DMANIFOLD_PAR=OFF",
+            "-DMANIFOLD_DEBUG=OFF",
+            "-DMANIFOLD_NO_IOSTREAM=ON",
         ])
         .args(crate::cmake_launcher_args())
         .status()
@@ -432,6 +386,8 @@ pub fn build_wasm_unknown_unknown() {
             manifold_build.to_str().unwrap(),
             "--config",
             "Release",
+            "--target",
+            "manifoldc",
         ])
         .args(super::cmake_parallel_args())
         .status()
@@ -440,93 +396,80 @@ pub fn build_wasm_unknown_unknown() {
         bail_with_diagnostics(&ctx, "manifold cmake build", &manifold_build);
     }
 
-    // ---- Stage 5: compile + archive libcxx-extras.cpp -------------------
+    // ---- Stage 3: the C/C++ runtime -------------------------------------
     //
-    // libcxx-extras provides the libc++ source-file symbols (shared_ptr
-    // internals, std::nothrow, etc.) the shim deliberately doesn't ship.
-    // We compile it here and wrap the .o in a static archive so we can
-    // emit it via cargo:rustc-link-lib=static and let cargo control
-    // link order alongside the other archives.
-
-    let extras_o = out_dir.join("libcxx-extras.o");
-    let extras_a = out_dir.join("libcxx_extras.a");
-    let extras_cpp = wasm_dir.join("libcxx-extras.cpp");
-
-    let status = Command::new(&clangpp)
-        .args([
-            "--target=wasm32-unknown-unknown",
-            "-std=c++17",
-            "-Os",
-            "-fno-exceptions",
-            "-fno-rtti",
-            "-nostdlib",
-            "-nostdinc++",
-            "-nostdlibinc",
-        ])
-        .arg(format!("-isystem{}", wasm_dir.join("include").display()))
-        .arg(format!("-isystem{}", libcxx_headers.display()))
-        .arg(format!(
-            "-isystem{}",
-            shim_src.join("libm/include").display()
-        ))
-        .arg(format!(
-            "-isystem{}",
-            shim_src.join("libc/include").display()
-        ))
-        .arg("-c")
-        .arg(&extras_cpp)
-        .arg("-o")
-        .arg(&extras_o)
-        .status()
-        .expect("failed to compile libcxx-extras.cpp");
-    if !status.success() {
-        bail_with_diagnostics(&ctx, "libcxx-extras compile", &out_dir);
+    // runtime/ holds the libc++ ABI glue (operator new/delete, __cxa_*,
+    // __next_prime, __libcpp_verbose_abort) and the stdio stubs, and
+    // libcxx-extras.cpp the libc++ source-file pieces (shared_ptr
+    // internals, pmr), and runtime/libc.c the weak C names over the
+    // allocator, abort and libm functions in src/wasm_uu_rt.rs. Everything
+    // else comes from Rust's compiler_builtins.
+    let llvm_nm = sibling_tool(&clangpp, "llvm-nm");
+    let builtins = builtins_or_warn(&llvm_nm);
+    let has_builtin: Vec<String> = BUILTINS_GATED
+        .iter()
+        .filter(|n| builtins.as_ref().is_some_and(|b| b.contains(**n)))
+        .map(|n| format!("-DMANIFOLD3D_BUILTINS_HAS_{n}"))
+        .collect();
+    let rt_dir = out_dir.join("wasm32-uu-rt");
+    let _ = std::fs::remove_dir_all(&rt_dir);
+    std::fs::create_dir_all(&rt_dir).unwrap();
+    let mut sources: Vec<PathBuf> = std::fs::read_dir(wasm_dir.join("runtime"))
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.extension().is_some_and(|e| e == "c" || e == "cpp"))
+        .collect();
+    sources.push(wasm_dir.join("libcxx-extras.cpp"));
+    sources.sort();
+    let mut objects = Vec::new();
+    for src in &sources {
+        let is_c = src.extension().is_some_and(|e| e == "c");
+        let obj = rt_dir.join(format!("{}.o", src.file_name().unwrap().to_string_lossy()));
+        let mut cmd = Command::new(if is_c { &clang } else { &clangpp });
+        cmd.args(["--target=wasm32-unknown-unknown", "-Os"]);
+        let (std, flags, includes): (_, &[&str], &[&PathBuf]) = if is_c {
+            ("-std=c11", &c_flags, &c_includes)
+        } else {
+            ("-std=c++17", &cxx_flags, &cxx_includes)
+        };
+        cmd.arg(std).args(flags).args(&has_builtin);
+        for dir in includes {
+            cmd.arg("-isystem").arg(dir);
+        }
+        let status = cmd
+            .arg("-c")
+            .arg(src)
+            .arg("-o")
+            .arg(&obj)
+            .status()
+            .unwrap_or_else(|e| panic!("failed to run clang on {}: {e}", src.display()));
+        if !status.success() {
+            bail_with_diagnostics(&ctx, "runtime compile", &rt_dir);
+        }
+        objects.push(obj);
     }
-
-    let _ = std::fs::remove_file(&extras_a);
-    // Use the llvm-ar that ships with our clang (next to it in the LLVM
-    // bin/ dir). System `ar` won't produce wasm-friendly archives.
-    let llvm_ar = clangpp
-        .parent()
-        .map(|d| d.join("llvm-ar"))
-        .filter(|p| p.exists())
-        .unwrap_or_else(|| PathBuf::from("llvm-ar"));
+    let rt_a = out_dir.join("libmanifold_wasm_rt.a");
+    let _ = std::fs::remove_file(&rt_a);
     let status = Command::new(&llvm_ar)
-        .args(["rcs"])
-        .arg(&extras_a)
-        .arg(&extras_o)
+        .arg("rcs")
+        .arg(&rt_a)
+        .args(&objects)
         .status()
-        .unwrap_or_else(|e| panic!("failed to run {} for libcxx-extras: {e}", llvm_ar.display()));
+        .unwrap_or_else(|e| panic!("failed to run {}: {e}", llvm_ar.display()));
     if !status.success() {
-        bail_with_diagnostics(&ctx, "libcxx-extras llvm-ar", &out_dir);
+        bail_with_diagnostics(&ctx, "runtime llvm-ar", &out_dir);
     }
 
-    // ---- Stage 6: emit cargo metadata -----------------------------------
-    //
-    // Link order matters for static archives. Wasm-ld processes archives
-    // left-to-right and pulls .o files as needed by previously-seen
-    // undefined symbols. The order below mirrors wasm-cxx-shim's
-    // test/manifold-link/CMakeLists.txt:
-    //
-    //   user obj/rlib (Rust crate) → libcxx_extras → manifoldc → manifold
-    //     → wasm-cxx-shim-libcxx → wasm-cxx-shim-libc
-    //     → wasm-cxx-shim-libm
+    if let Some(builtins) = &builtins {
+        warn_on_builtins_overlap(&llvm_nm, &rt_a, builtins);
+    }
 
+    // ---- Stage 4: emit cargo metadata -----------------------------------
     println!("cargo:rustc-link-search=native={}", out_dir.display());
-    println!("cargo:rustc-link-lib=static=cxx_extras");
-
-    // FetchContent puts artifacts under <build>/_deps/<name>-build/, with
-    // manifold's libraries further nested under bindings/c and src. Walk
-    // the build dir rather than hardcoding paths, so we stay robust
-    // against helper/cmake layout changes.
     for libname in ["manifoldc", "manifold"] {
         let dir = crate::find_lib_recursive(&manifold_build, libname).unwrap_or_else(|| {
             panic!(
-                "could not find lib{libname}.a under {}. \
-                 Expected at <build>/_deps/<name>-build/... per the helper's \
-                 FetchContent layout — if this isn't where it landed, the \
-                 wasm-cxx-shim helper or cmake's FetchContent module may have \
-                 changed shape.",
+                "could not find lib{libname}.a under {}",
                 manifold_build.display()
             )
         });
@@ -534,20 +477,153 @@ pub fn build_wasm_unknown_unknown() {
     }
     println!("cargo:rustc-link-lib=static=manifoldc");
     println!("cargo:rustc-link-lib=static=manifold");
+    println!("cargo:rustc-link-lib=static=manifold_wasm_rt");
+}
 
-    let shim_lib_dirs = [
-        shim_build.join("libcxx"),
-        shim_build.join("libc"),
-        shim_build.join("libm"),
-    ];
-    for d in &shim_lib_dirs {
-        println!("cargo:rustc-link-search=native={}", d.display());
+/// The symbols the target's `compiler_builtins` defines, or `None` (after
+/// a cargo warning) if they cannot be listed.
+///
+/// On this target `compiler_builtins` defines much of libm as weak
+/// symbols, and each release adds more. Our C wrappers are weak too, and
+/// which of two weak definitions wins depends on link order, so we must
+/// not define a name it has. The runtime compile leaves out the wrapper
+/// for each name in [`BUILTINS_GATED`] found here.
+///
+/// The sysroot is the one `$RUSTC` reports with the target's rustflags,
+/// so a `--sysroot` there counts. If the rlib or `llvm-nm` cannot be found
+/// (for example under `-Zbuild-std`, where the sysroot holds no
+/// `compiler_builtins` for the target), keep all our definitions and warn.
+fn builtins_or_warn(llvm_nm: &Path) -> Option<std::collections::HashSet<String>> {
+    println!("cargo:rerun-if-env-changed=RUSTC");
+    match builtins_symbols(llvm_nm) {
+        Ok(syms) => Some(syms),
+        Err(e) => {
+            println!(
+                "cargo:warning=manifold3d-sys: could not list the symbols Rust's \
+                 compiler_builtins defines ({e}). Keeping our own {BUILTINS_GATED:?}, \
+                 which may replace copies compiler_builtins has."
+            );
+            None
+        }
     }
-    println!("cargo:rustc-link-lib=static=wasm-cxx-shim-libcxx");
-    println!("cargo:rustc-link-lib=static=wasm-cxx-shim-libc");
-    println!("cargo:rustc-link-lib=static=wasm-cxx-shim-libm");
+}
 
-    // No `cargo:rustc-link-lib=c++/stdc++` on this target — wasm-cxx-shim
-    // covers the C++ runtime. (Same reason emscripten skips it: emcc's
-    // libc++ is auto-linked; ours is provided by the shim.)
+/// Warn if the runtime archive defines anything `compiler_builtins` also
+/// defines. The gated names are already left out, and nothing else there
+/// is expected to overlap.
+fn warn_on_builtins_overlap(
+    llvm_nm: &Path,
+    rt_a: &Path,
+    builtins: &std::collections::HashSet<String>,
+) {
+    match defined_symbols(llvm_nm, rt_a) {
+        Ok(ours) => {
+            let mut both: Vec<_> = ours.intersection(builtins).collect();
+            both.sort();
+            if !both.is_empty() {
+                println!(
+                    "cargo:warning=manifold3d-sys: {} defines {both:?}, which Rust's \
+                     compiler_builtins also defines. Which copy the link keeps can \
+                     depend on link order. Please report this as a manifold3d-sys bug.",
+                    rt_a.display()
+                );
+            }
+        }
+        Err(e) => println!("cargo:warning=manifold3d-sys: {e}"),
+    }
+}
+
+/// The external symbols the target's `compiler_builtins` rlib defines.
+fn builtins_symbols(llvm_nm: &Path) -> Result<std::collections::HashSet<String>, String> {
+    let rustc = env::var("RUSTC").unwrap_or_else(|_| "rustc".into());
+    let target = env::var("TARGET").map_err(|e| format!("TARGET: {e}"))?;
+    // The target's rustflags go along, so a `--sysroot` in RUSTFLAGS (or
+    // in cargo config) picks the sysroot the link will really use.
+    let rustflags = env::var("CARGO_ENCODED_RUSTFLAGS").unwrap_or_default();
+    // `--target` too, so a target-only flag (`-Ctarget-cpu=mvp`) is not
+    // read against the host.
+    let out = Command::new(&rustc)
+        .args(["--target", &target])
+        .args(rustflags.split('\x1f').filter(|f| !f.is_empty()))
+        .args(["--print", "sysroot"])
+        .output()
+        .map_err(|e| format!("running {rustc} --print sysroot: {e}"))?;
+    if !out.status.success() {
+        return Err(format!("{rustc} --print sysroot failed"));
+    }
+    let sysroot = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    let lib_dir = Path::new(&sysroot)
+        .join("lib/rustlib")
+        .join(&target)
+        .join("lib");
+    let rlibs: Vec<PathBuf> = std::fs::read_dir(&lib_dir)
+        .map_err(|e| format!("reading {}: {e}", lib_dir.display()))?
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| {
+            p.file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.starts_with("libcompiler_builtins-") && n.ends_with(".rlib"))
+        })
+        .collect();
+    let [rlib] = rlibs.as_slice() else {
+        return Err(format!(
+            "expected one libcompiler_builtins-*.rlib in {}, found {}",
+            lib_dir.display(),
+            rlibs.len()
+        ));
+    };
+    println!("cargo:rerun-if-changed={}", rlib.display());
+    let syms = defined_symbols(llvm_nm, rlib)?;
+    // Every compiler_builtins defines memcpy on this target. Without it,
+    // llvm-nm read nothing useful, and an empty list must not pass.
+    if !syms.contains("memcpy") {
+        return Err(format!("{} lists no memcpy", rlib.display()));
+    }
+    Ok(syms)
+}
+
+/// The external symbols an archive defines, from `llvm-nm`.
+fn defined_symbols(
+    llvm_nm: &Path,
+    archive: &Path,
+) -> Result<std::collections::HashSet<String>, String> {
+    let out = Command::new(llvm_nm)
+        .args(["--defined-only", "--extern-only", "--format=just-symbols"])
+        .arg(archive)
+        .output()
+        .map_err(|e| format!("running {}: {e}", llvm_nm.display()))?;
+    if !out.status.success() {
+        return Err(format!(
+            "{} failed on {}",
+            llvm_nm.display(),
+            archive.display()
+        ));
+    }
+    // Archive member headers ("name.o:") and blank lines are not symbols.
+    Ok(String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.ends_with(':'))
+        .map(String::from)
+        .collect())
+}
+
+/// Join paths into a cmake list (`;`-separated), escaping each `;` in a
+/// path as `\;` so cmake does not split it. Backslashes stay as they are:
+/// cmake keeps them in list items, and Windows paths use them.
+fn cmake_list(paths: &[&PathBuf]) -> String {
+    paths
+        .iter()
+        .map(|p| p.display().to_string().replace(';', "\\;"))
+        .collect::<Vec<_>>()
+        .join(";")
+}
+
+/// A tool from the same LLVM bin dir as `clangpp`, falling back to PATH.
+fn sibling_tool(clangpp: &Path, name: &str) -> PathBuf {
+    clangpp
+        .parent()
+        .map(|d| d.join(name))
+        .filter(|p| p.exists())
+        .unwrap_or_else(|| PathBuf::from(name))
 }

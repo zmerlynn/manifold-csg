@@ -160,13 +160,28 @@ def strip_rust_comments(src):
     return "".join(out)
 
 
+# Sys crate source files that define the wasm32-uu C runtime instead of
+# declaring the C API. lib.rs marks the module `cbindgen:ignore`, so
+# cbindgen skips it too.
+NOT_DECLARATIONS = {"wasm_uu_rt.rs"}  # paths relative to src/
+
+
 def rust_source():
-    return strip_rust_comments("\n".join(p.read_text() for p in sorted((sys_dir() / "src").rglob("*.rs"))))
+    src = sys_dir() / "src"
+    files = sorted(p for p in src.rglob("*.rs") if p.relative_to(src).as_posix() not in NOT_DECLARATIONS)
+    return strip_rust_comments("\n".join(p.read_text() for p in files))
 
 
 def check_rust_source(src):
     """Reject constructs cbindgen would render without complaint but wrongly."""
     problems = []
+    # The skipped files must not declare any of the C API, or it would go
+    # unchecked.
+    for name in sorted(NOT_DECLARATIONS):
+        p = sys_dir() / "src" / name
+        # An extern block, with or without an ABI string, declares functions.
+        if p.exists() and re.search(r'\bextern\s*(?:"[^"]*"\s*)?\{', strip_rust_comments(p.read_text())):
+            problems.append(f"{name} declares an extern block, but check-abi.py skips that file (NOT_DECLARATIONS)")
     if re.search(r"\blink_name\b|\blink_ordinal\b", src):
         problems.append("#[link_name]/#[link_ordinal] in the sys crate: cbindgen renders the Rust name, not the linked symbol")
     for abi in sorted(set(re.findall(r'\bextern\s+"([^"]*)"', src))):

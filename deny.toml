@@ -11,6 +11,8 @@ ignore = [
 [licenses]
 allow = [
     "Apache-2.0",
+    # manifold3d-sys ships files adapted from libc++ for its wasm32-uu build.
+    "Apache-2.0 WITH LLVM-exception",
     "MIT",
     "Unicode-3.0",
     "Zlib",

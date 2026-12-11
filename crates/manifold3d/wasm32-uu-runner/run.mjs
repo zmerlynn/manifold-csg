@@ -4,7 +4,7 @@
 // exported `smoke_run`. Asserts a positive triangle count. The exact
 // value isn't load-bearing — what matters is that manifold's CSG kernel
 // actually executes when called from a wasm32-unknown-unknown module
-// linked against wasm-cxx-shim. A zero or negative return means
+// linked against the crate's wasm32-uu runtime. A zero or negative return means
 // something's broken (allocation failure, dead-stripped function call,
 // etc.).
 //

@@ -433,9 +433,11 @@ If you use `manifold-csg-sys` directly, every function changed shape:
 
 ## License
 
-0.5.0 (and the 4.0.x sys crates) are Apache-2.0 only, matching upstream
+0.5.0 (and the sys crates at 4.0.0) are Apache-2.0 only, matching upstream
 manifold. 0.4.x / 3.5.x and earlier stay Apache-2.0 OR MIT. If your license policy (`cargo deny`, for example) let
-these crates through on MIT alone, allow Apache-2.0.
+these crates through on MIT alone, allow Apache-2.0. From 4.0.1, which `~4.0` picks up, `manifold3d-sys` is
+`Apache-2.0 AND MIT AND Apache-2.0 WITH LLVM-exception`, because it ships musl and libc++ files for its
+`wasm32-unknown-unknown` build. Allow `Apache-2.0 WITH LLVM-exception` too. `manifold-csg-sys` stays Apache-2.0.
 
 ## AI prompt
 

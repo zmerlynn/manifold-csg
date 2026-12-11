@@ -5,9 +5,8 @@
 //! hash of the carry-patches directory; when either changes between runs,
 //! the cached source tree is wiped and re-cloned so a stale checkout
 //! never lingers across pin bumps. Delegates patch application to
-//! `super::patch`. Called from the host/emscripten build paths; the
-//! wasm32-unknown-unknown path has its own FetchContent-based flow inside
-//! `super::wasm`.
+//! `super::patch`. Called from every build path that compiles manifold
+//! (host, emscripten and wasm32-unknown-unknown).
 
 use std::fs;
 use std::path::Path;

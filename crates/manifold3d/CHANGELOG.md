@@ -7,6 +7,48 @@ migration guides live at the repo root and are linked below.
 Watch especially for **behavioral** changes marked below: these compile cleanly
 but change output, so the compiler will not catch them for you.
 
+## 0.5.1
+
+No source or API changes required. Carried by `manifold3d-sys` 4.0.1,
+which still pins manifold v4.0.0. It only changes how the sys crate builds
+for `wasm32-unknown-unknown`.
+
+- The `wasm32-unknown-unknown` build no longer clones and builds
+  `wasm-cxx-shim`. Rust's `compiler_builtins` already provides `memcpy` and
+  friends and most of libm on that target, and the sys crate supplies
+  the rest: C headers and a small C++ runtime under `wasm32-uu/`, and
+  the C allocator, `abort` and four libm functions in Rust. The first
+  build has one fewer clone and CMake project.
+- **Behavioral:** on that target manifold now allocates through Rust's
+  allocator instead of its own `dlmalloc` heap. Memory manifold frees is
+  reusable by Rust and the other way round, and a `#[global_allocator]` you
+  set covers manifold too. The C names (`malloc`, `free`, `abort`,
+  `fprintf`, `stderr` and the four libm functions) are weak, so a
+  program's own strong definitions win with no link error. Replace
+  `malloc` and `free` together. C++ `new` and `delete` keep using Rust's
+  allocator unless you replace them too (they are weak as well).
+- **Behavioral:** libc++ now runs in its "fast" hardening mode on that
+  target, so an out-of-bounds access through a libc++ container or view
+  (for example `std::vector`'s `operator[]`) traps instead of reading past
+  the end. manifold's own `Vec` is not checked. Other targets are
+  unchanged.
+- The sys crate defines only the C functions manifold links. The shim's
+  `calloc`, `realloc`, `printf`, `stdin`, `stdout` and the rest of its
+  libc are gone, so other C code in the same wasm that used them needs its
+  own.
+- When the toolchain's `compiler_builtins` already defines `frexp`,
+  `scalbn`, `nextafter` or `remquo`, the build uses its copy and leaves
+  ours out, so no symbol is defined twice. If the build cannot find
+  `compiler_builtins`, it keeps ours and prints a warning.
+- `manifold3d-sys`'s license field is now `Apache-2.0 AND MIT AND
+  Apache-2.0 WITH LLVM-exception`. For this target it ships C headers
+  trimmed from musl (MIT) and files adapted from libc++ (LLVM exception),
+  now with their license texts. The other three crates stay
+  Apache-2.0. A license checker such as cargo-deny needs MIT and
+  `Apache-2.0 WITH LLVM-exception` allowed.
+- The `WASM_CXX_SHIM_LLVM_BIN_DIR` and `WASM_CXX_SHIM_LIBCXX_HEADERS`
+  environment variables keep their names and meaning.
+
 ## 0.5.0
 
 Carried by `manifold3d-sys` 4.0.0, which pins manifold v4.0.0. See the

@@ -34,7 +34,7 @@ git checkout -b update-upstream-<ref>
 - Otherwise, query upstream master HEAD: `gh api repos/elalish/manifold/git/refs/heads/master --jq '.object.sha'`
 - Show the user: current pin (from `MANIFOLD_VERSION` in `crates/manifold3d-sys/build.rs`), the target, and a one-line commit summary of what's between them: `gh api repos/elalish/manifold/compare/<current>...<target> --jq '{ahead_by: .ahead_by, commits: [.commits[] | {sha: .sha[0:8], message: (.commit.message | split("\n")[0])}]}'`
 - Confirm before proceeding.
-- **Check shim coverage.** Before committing to the target, verify `wasm-cxx-shim` supports it. Look at the latest shim release's `MANIFOLD_GIT_TAG` default (in the helper at `cmake/WasmCxxShimManifold.cmake`, or in the release notes). If the target SHA is past the shim's tested pin, flag it. The wasm-uu build passes our pin to the helper, so it builds the target too, with no fallback to the shim's tested pin, and a missing libc++/libc piece breaks the wasm-uu lane. Either pick a target the shim already supports or expect to wait for a shim release. See CLAUDE.md "Versioning" section.
+- **Expect the wasm-uu lane to need a look.** The wasm32-unknown-unknown build compiles the same pin against the crate's own C headers and runtime. If the new manifold calls a libc or libm function nothing provides yet, that lane fails. Add it as CLAUDE.md's "Versioning" section describes.
 
 ### 3. Update the pin
 

@@ -10,8 +10,7 @@
 //! hardcode cmake's internal layout.
 //!
 //! Does NOT cover the wasm32-unknown-unknown path; that lives in
-//! `super::wasm`, which uses the shim's CMake helper instead of driving
-//! manifold's own cmake directly.
+//! `super::wasm`.
 
 use std::{env, path::Path, process::Command};
 

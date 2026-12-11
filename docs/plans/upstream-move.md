@@ -32,8 +32,9 @@ history of the 4.0 port is on the `next-history` tag.
 
 The sys build script clones upstream at `MANIFOLD_VERSION` and builds it with
 cmake (skipping the build under docs.rs), or links a prebuilt library via
-`MANIFOLD3D_LIB_DIR`. For `wasm32-unknown-unknown` it builds through
-`wasm-cxx-shim`, whose helper fetches manifold at `MANIFOLD_GIT_TAG`.
+`MANIFOLD3D_LIB_DIR`. For `wasm32-unknown-unknown` it builds the same clone
+with a small toolchain file, and supplies the C and C++ runtime manifold
+needs from the crate itself (`wasm32-uu/` and `src/wasm_uu_rt.rs`).
 
 Upstream: Apache-2.0. Bindings under `bindings/{c,python,wasm}`, each behind a
 CMake option. Versions are set by one Prepare-release workflow. PyPI and npm
@@ -127,14 +128,14 @@ keeps doing so.
   `third-party-programs.txt`, and goes in through `FETCHCONTENT_SOURCE_DIR_TBB`,
   so upstream's cmake is unchanged. The license files are re-audited whenever
   the TBB tag moves.
-- wasm-cxx-shim: vendored too, at `WASM_CXX_SHIM_TAG`, for
-  wasm32-unknown-unknown. It carries vendored musl and its own libc++ glue, so
-  its license files and notices come along and are re-audited when the tag
-  moves. This holds until the shim itself moves upstream (section 10).
+- Nothing extra for wasm32-unknown-unknown. Its runtime is already part of the
+  `-sys` crate: `wasm32-uu/` (C headers trimmed from musl, with
+  `wasm32-uu/LICENSES/LICENSE-musl`, and the libc++ ABI glue) and
+  `src/wasm_uu_rt.rs`. It ships in the `.crate` like any other crate file.
 - Size: about 0.3 MB gzipped for manifold's sources and 0.6 MB for oneTBB's
-  `src/`, `include/` and `cmake/` (the full oneTBB tarball is 6.8 MB), plus the
-  shim, not yet measured. Those are estimates. The real limit is on the
-  compressed `.crate`, and CI checks that.
+  `src/`, `include/` and `cmake/` (the full oneTBB tarball is 6.8 MB). Those
+  are estimates. The real limit is on the compressed `.crate`, and CI checks
+  that.
 - `MANIFOLD3D_LIB_DIR` still links a prebuilt manifold instead.
 - Releases from this repo (4.x before the cutover) keep today's git fetch.
   Bundled source arrives with the first upstream release. For users that is
@@ -148,13 +149,13 @@ it dirty. It has two modes:
   that touches a packaged path, and its output can never be published. Its
   coverage step only reports, since coverage is advisory on PRs (section 8).
 - **Release mode** takes an immutable upstream tag, resolves it and the oneTBB
-  and shim tags to full commit IDs, and refuses a tag whose commit differs from
-  what an earlier run recorded.
+  tag to full commit IDs, and refuses a tag whose commit differs from what an
+  earlier run recorded.
 
 In either mode the tool:
 
 1. creates a clean temporary workspace at the reviewed Rust commit
-2. copies manifold, oneTBB and the shim at their resolved commits, using an
+2. copies manifold and oneTBB at their resolved commits, using an
    explicit `include` allowlist
 3. runs `cargo package`, checks the `.crate` size and file list, and asserts
    the license files are present
@@ -165,14 +166,13 @@ In either mode the tool:
    `MANIFOLD_DOWNLOADS=OFF`, with and without `parallel`, and runs the safe
    crate's tests against that build. The same `.crate` also builds offline
    for wasm32-unknown-unknown, with the zero-import and smoke checks, since
-   only the package carries the vendored shim.
-6. records the Rust, manifold, oneTBB and shim commits in the package, and the
+   that build reads the same bundled manifold source.
+6. records the Rust, manifold and oneTBB commits in the package, and the
    `.crate` checksum in the run
 
-wasm32-unknown-unknown gets the same local or packaged manifold source, by
-passing `FETCHCONTENT_SOURCE_DIR_MANIFOLD` to the shim's helper, so host and
-wasm always build the same tree. The shim's helper gets the vendored shim the
-same way.
+wasm32-unknown-unknown gets the same local or packaged manifold source, since
+its build configures the same source dir the host build picks (section 2), so
+host and wasm always build the same tree.
 
 ### 4. Names
 
@@ -251,7 +251,10 @@ The Rust code goes from `Apache-2.0 OR MIT` to Apache-2.0 only, matching
 upstream, starting with 0.5.0 / 4.0.0 from this repo. Narrowing the grant needs nothing from the three outside
 contributors (JaminKoke #29, Nora Papale #44, uttarayan21 #52). Published
 versions keep their dual license. The vendored manifold and oneTBB sources
-ship with their own license and notice files (section 3).
+ship with their own license and notice files (section 3). So do the C headers
+under `wasm32-uu/libc-include/`, which are trimmed from musl (MIT,
+`wasm32-uu/LICENSES/LICENSE-musl`), and the files adapted from libc++
+(Apache-2.0 WITH LLVM-exception, `wasm32-uu/LICENSES/LICENSE-llvm`).
 
 ### 7. History
 
@@ -364,11 +367,11 @@ upstream builds and tests on every PR with no path filter.
 | Today | After the move |
 |---|---|
 | playground | built by upstream's existing deploy workflow into a fixed subdirectory of `gh-pages`. No second Pages publisher. |
-| wasm32-unknown-unknown support and lane | moves. The shim is vendored into `-sys` (section 3) until it moves upstream. |
+| wasm32-unknown-unknown support and lane | moves, with `wasm32-uu/` and `src/wasm_uu_rt.rs` inside `-sys`. No outside runtime is vendored or fetched. |
 | migration guides | upstream's `docs/migrating.md` gets a Rust section that links to or absorbs them |
 | prebuilt-library hatch and nix-offline lane | renamed `MANIFOLD3D_LIB_DIR`, folded into upstream's `flake.nix` |
 | `check-abi.py`, `check-api-coverage.py`, the ABI self-test | move, reading the local header instead of fetching it |
-| `pins.py` | the parts `check-abi.py` and the shim tag still need move. The manifold pin itself goes away. |
+| `pins.py` | the parts `check-abi.py` still needs move. The manifold pin itself goes away. |
 | `upstream-watch`, `flake-lock`, `next-sync`, `next-upstream`, `check-upstream.py`, the publish guard's next mode | dropped |
 | `.claude/` skills | `publish`, `deep-review` and `pr` move, rewritten for `bindings/rust/`. `update-upstream` and `review-batch` don't. |
 | `.cargo/config.toml` | moves, and gains the in-tree source dir (section 2) |
@@ -378,8 +381,10 @@ upstream builds and tests on every PR with no path filter.
 | `.gitignore`, `.gitattributes` | the Rust entries merge into upstream's (`*.patch eol=lf` only if carry-patches come back) |
 | `flake.nix`, `flake.lock` | folded into upstream's flake (see the hatch row) |
 
-Later: move `wasm-cxx-shim` itself into upstream, which would give upstream a
-wasm32-unknown-unknown target beyond Rust, and replace the vendored copy.
+An earlier version of this plan also moved `wasm-cxx-shim` into upstream
+(elalish/manifold#2239). That is no longer needed, since the Rust build no
+longer uses the shim, and the PR is expected to close. The standalone
+zmerlynn/wasm-cxx-shim repo stays for C and C++ users.
 
 ### 11. This repo afterwards
 
@@ -431,7 +436,6 @@ Phases 0 to 2 are done.
    reviewer has checked the tag SHA against the freeze record. From then on 4.x
    fixes land upstream only.
 6. **Here, afterwards.** See section 11.
-7. **Later.** Move `wasm-cxx-shim` into upstream.
 
 ## What users see at each step
 
@@ -472,9 +476,10 @@ Blockers, roughly in order of how much of the plan depends on the answer:
 Assumptions. Tell us if any is wrong:
 
 - The `-sys` crate bundles source on crates.io so builds need no network:
-  manifold, oneTBB at the tag your CMake pins, and wasm-cxx-shim (vendored
-  musl plus libc++ glue, for wasm32-unknown-unknown only) until the shim moves
-  into your repo. All with their license and notice files.
+  manifold and oneTBB at the tag your CMake pins, with their license and
+  notice files. wasm32-unknown-unknown needs nothing more: its small C and
+  C++ runtime (headers trimmed from musl, plus libc++ glue) is part of the
+  `-sys` crate.
 - Rust 4.0 ships from the bindings repo when you tag 4.0, and the move
   follows. Your 4.0 notes can point at it.
 

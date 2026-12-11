@@ -58,7 +58,7 @@ This is the highest-risk area for a bindings crate. Verify:
 - The artifact-typed variants (`cargo:rustc-link-arg-bins=`, `-tests=`, `-cdylib=`) are only legal from crates that declare those targets — a library-only sys crate can't use them (cargo rejects with "package does not have a bin target"). Flag any of these in a crate that doesn't have the matching target.
 
 **CI cache key correctness (`actions/cache` + cmake builds):**
-- cmake's `CMakeCache.txt` records absolute paths (toolchain file, source dir, `-D` options). If a cached `target/` is restored on a run where any of those paths differ — including from a different OUT_DIR layout, a different emsdk install location, or a different CMakeLists.txt source dir — cmake refuses with "source does not match the source used to generate cache." We've been bitten by this twice: once on the Emscripten lane (emsdk path moved between runs), once on the wasm32-uu lane (source dir moved when adopting the shim's CMake helper).
+- cmake's `CMakeCache.txt` records absolute paths (toolchain file, source dir, `-D` options). If a cached `target/` is restored on a run where any of those paths differ - including from a different OUT_DIR layout, a different emsdk install location, or a different CMakeLists.txt source dir - cmake refuses with "source does not match the source used to generate cache." We've been bitten by this three times: once on the Emscripten lane (emsdk path moved between runs), and twice on the wasm32-uu lane (source dir moved when it adopted wasm-cxx-shim's CMake helper, and again when it dropped the shim).
 - The footgun is **`restore-keys` being too permissive**. `restore-keys` does prefix matching, so if the prefix is just `${runner.os}-cargo-<lane>-<cache-version>-`, ANY old cache for that lane gets pulled in — even one built with an incompatible cmake source dir.
 - Fix pattern: split the cache `key` so layout-affecting inputs (env vars like `EMSDK`, files like `build.rs` and `wasm32-uu/**`) are part of the `restore-keys` PREFIX, while frequently-changing inputs (`Cargo.lock`, lower-level `build.rs` files) live in the suffix. That way changing a layout input shifts the prefix → no incompatible cache restored. Look for any cache stanza whose `restore-keys` doesn't include the same prefix-segments as the `key` for inputs that affect cmake's recorded paths.
 - The `cache-version` bump file is the manual escape hatch when caches go bad — it busts every lane's cache. Useful as a one-shot recovery, but not a substitute for fixing the key structure.
@@ -174,7 +174,7 @@ Review everything a crate maintainer needs for correct, user-friendly publishing
 **Publishing readiness:**
 - `cargo publish --dry-run` for both crates — does it succeed?
 - Crate size — is the published crate reasonably small? (no vendored C++ source, no build artifacts)
-- License files — `LICENSE-APACHE` present and the license field `Apache-2.0` (only, from 0.5.0 / sys 4.0.0)
+- License files: `LICENSE-APACHE` present in all four, and the license field `Apache-2.0`, except `manifold3d-sys` from 4.0.1: `Apache-2.0 AND MIT AND Apache-2.0 WITH LLVM-exception`, with `wasm32-uu/LICENSES/` shipped
 - `links = "manifold"` — will this conflict with other `-sys` crates linking the same library? Document how users should handle this.
 
 **Ecosystem & Cargo evolution:**
@@ -195,7 +195,7 @@ This crate tracks manifold3d upstream. Verify:
 - Pinned version in `build.rs` — what version are we on? What's latest? What changed?
 - ABI compatibility — have any C API function signatures changed in newer manifold3d releases?
 - Deprecated functions — are we binding any C API functions that upstream has deprecated?
-- **wasm32-unknown-unknown cfg-gates may need revisiting.** Grep for `target_os = "unknown"` across the workspace. Each gated FFI declaration / safe wrapper / test is gated because that C API surface postdates the shim's tested manifold pin. When the shim's tested pin moves to (or past) our host pin, those gates can be removed. The OBJ I/O gates (`manifold_*_obj`) are gated for a different reason (iostream patches strip them) and stay regardless.
+- **wasm32-unknown-unknown cfg-gates may need revisiting.** Grep for `target_os = "unknown"` across the workspace. The wasm-uu build compiles the same pin as the host, so the only gate should be OBJ I/O (`manifold_*_obj`), which `MANIFOLD_NO_IOSTREAM` removes on that target. Any other gate is suspect.
 - New capabilities — has upstream added significant new C API surface (new types, new operations) that we're missing?
 - Build system changes — has manifold3d changed its CMake structure, added/removed FetchContent deps, changed library names?
 - Known upstream bugs — check manifold3d issues for bugs affecting functions we bind (especially boolean operations, MeshGL64, CrossSection offset)

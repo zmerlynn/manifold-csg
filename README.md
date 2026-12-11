@@ -195,8 +195,10 @@ Notes:
 `manifold3d` also builds for the bare-wasm target — the same one
 `wasm-bindgen` consumers (Bevy, Leptos, Yew, etc.) target. The C++
 runtime gap (`wasm32-unknown-unknown` ships no libc, no libc++, no
-libc++abi) is filled by [`wasm-cxx-shim`](https://github.com/zmerlynn/wasm-cxx-shim),
-which is cloned and built automatically by `build.rs`.
+libc++abi) is filled by `manifold3d-sys` itself: the C headers and a small
+C++ runtime under `crates/manifold3d-sys/wasm32-uu/`, and the C allocator
+and a few math functions in Rust. Rust's own `compiler_builtins` already
+provides `memcpy` and friends and most of libm on this target.
 
 **This target is provisional.** The build stubs parts of libc++ (see
 `crates/manifold3d-sys/wasm32-uu/`), ships without an exception runtime
@@ -212,8 +214,8 @@ manifold3d = { version = "...", default-features = false, features = ["unstable-
 Requirements:
 
 - A wasm-capable LLVM 20+ install:
-  - macOS: `brew install llvm` (then add `/opt/homebrew/opt/llvm@20/bin` to PATH)
-  - Debian: `apt install clang-20 lld-20 libc++-20-dev libc++abi-20-dev`
+  - macOS: `brew install llvm` (then add `/opt/homebrew/opt/llvm/bin` to PATH)
+  - Debian: `apt install clang-20 llvm-20 libc++-20-dev`
 - Rust target: `rustup target add wasm32-unknown-unknown`
 - If LLVM is in a non-standard location, set
   `WASM_CXX_SHIM_LLVM_BIN_DIR=/path/to/llvm/bin` in your environment.
@@ -233,6 +235,19 @@ node crates/manifold3d/wasm32-uu-runner/run.mjs \
 # wasm32-uu-smoke: smoke_run() = 36 (triangle count, > 0) ✓
 ```
 
+The integration tests run under Node too. The workspace `.cargo/config.toml`
+sets `crates/manifold3d/wasm32-uu-runner/test-runner.mjs` as the runner:
+
+```sh
+cargo test --target wasm32-unknown-unknown -p manifold3d \
+    --no-default-features --features unstable-wasm-uu --tests
+```
+
+std has no stdout on this target, so libtest prints nothing and takes no
+arguments (no test-name filter). The runner reports success, or the first
+failing test's trap stack, which names the test, and stops there. Tests that need
+threads or unwinding are ignored on this target.
+
 For an interactive end-to-end demo see the **[boolean playground](https://zmerlynn.github.io/manifold-csg/)** —
 a browser app that wires `manifold3d` into [three.js](https://threejs.org/) via a
 small C ABI and lets you union/diff/intersect cubes/spheres/cylinders with
@@ -242,9 +257,19 @@ to GitHub Pages).
 
 Notes:
 
-- First build is slow (clones manifold + wasm-cxx-shim, builds two cmake
-  projects in cross-compile). Subsequent builds use the cached
-  artifacts.
+- First build is slow (clones and cross-compiles manifold). Subsequent
+  builds use the cached artifacts.
+- manifold allocates through Rust's allocator: `manifold3d-sys` defines
+  `malloc`, `free` and friends over `std::alloc`, so a
+  `#[global_allocator]` you set covers manifold too. They are weak
+  symbols, so if your program defines its own `malloc` and `free`, yours
+  win with no link error and manifold's direct `malloc` and `free` calls
+  use them. Replace the two
+  together. manifold's C++ `new` and `delete` keep using Rust's allocator.
+- libc++ runs in its "fast" hardening mode, so an out-of-bounds access
+  through a libc++ container or view (for example `std::vector`'s
+  `operator[]`) traps instead of reading past the end. manifold's own
+  `Vec` is not checked.
 - The `parallel` feature is unavailable on this target (no threads in
   default `wasm32-unknown-unknown`).
 - OBJ I/O is unavailable on this target (`Manifold::from_obj`/`to_obj` and
@@ -289,3 +314,11 @@ upstream manifold, from 0.5.0 for the safe crates (`manifold3d`,
 `manifold-csg`) and 4.0.0 for the sys crates (`manifold3d-sys`,
 `manifold-csg-sys`). Earlier releases of all four (0.4.x and before, 3.5.x
 and before) stay available under Apache-2.0 OR MIT.
+
+`manifold3d-sys` also ships third-party files for its
+`wasm32-unknown-unknown` build, under their own licenses: C headers
+trimmed from musl (MIT) and files adapted from libc++ (Apache-2.0 WITH
+LLVM-exception). Its license field says so, `Apache-2.0 AND MIT AND
+Apache-2.0 WITH LLVM-exception`, from 4.0.1. The texts and a map of
+which file has which license are in
+`crates/manifold3d-sys/wasm32-uu/LICENSES/`.
