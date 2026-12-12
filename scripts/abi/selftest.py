@@ -22,11 +22,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent.parent
 CHECK = ROOT / "scripts/check-abi.py"
 
-# (name, file, regex, replacement, expected diagnostic). File "lib.rs"
-# mutates the sys crate copy; "types.h" / "manifoldc.h" mutate the header
+# (name, file, regex, replacement, expected diagnostic). A ".rs" file
+# mutates that file in the sys crate copy's src/; "types.h" / "manifoldc.h" mutate the header
 # copy. The check must exit 1 and print a FAIL line matching the expected
 # regex; anything else (a crash, a different reason) is a broken self-test.
 MUTATIONS = [
+    ("extern block in a skipped file", "wasm_uu_rt.rs", r"\Z",
+     "\nunsafe extern {\n    pub fn manifold_volume(m: *const u8) -> f32;\n}\n",
+     r"wasm_uu_rt\.rs declares an extern block"),
     ("struct field retyped", "lib.rs", r"pub distance: f64,", "pub distance: f32,",
      r"struct ManifoldRayHit: field \d+ is \('distance', 'float'\)"),
     ("enum value shifted", "lib.rs", r"\bAdd = 0,", "Add = 9,",
@@ -91,13 +94,13 @@ def main():
         for name, target, pattern, repl, expected in MUTATIONS:
             env = dict(base_env)
             case = tmp / re.sub(r"\W+", "_", name)
-            if target == "lib.rs":
+            if target.endswith(".rs"):
                 # The whole workspace, not just the crate: cbindgen runs
                 # `cargo metadata`, which needs the workspace root for the
                 # crate's inherited Cargo.toml fields.
                 shutil.copytree(ROOT, case / "repo", ignore=shutil.ignore_patterns("target", ".git"))
                 crate = case / "repo" / mod.pins.SYS.relative_to(ROOT)
-                mutate(crate / "src/lib.rs", pattern, repl)
+                mutate(crate / "src" / target, pattern, repl)
                 env["MANIFOLD3D_SYS_DIR"] = str(crate)
             else:
                 shutil.copytree(headers, case / "headers")

@@ -606,6 +606,10 @@ fn extrude_empty_cross_section() {
     target_os = "emscripten",
     ignore = "default build has no pthreads (-pthread requires SharedArrayBuffer + COOP/COEP from host)"
 )]
+#[cfg_attr(
+    all(target_arch = "wasm32", target_os = "unknown"),
+    ignore = "wasm32-unknown-unknown has no threads"
+)]
 fn manifold_is_send() {
     let cube = Manifold::cube(10.0, 10.0, 10.0, true);
     let handle = std::thread::spawn(move || cube.volume());
@@ -617,6 +621,10 @@ fn manifold_is_send() {
 #[cfg_attr(
     target_os = "emscripten",
     ignore = "default build has no pthreads (-pthread requires SharedArrayBuffer + COOP/COEP from host)"
+)]
+#[cfg_attr(
+    all(target_arch = "wasm32", target_os = "unknown"),
+    ignore = "wasm32-unknown-unknown has no threads"
 )]
 fn cross_section_is_send() {
     let cs = CrossSection::square(10.0, 10.0, true);
@@ -1772,6 +1780,10 @@ fn drop_many_rects_no_leak() {
     target_os = "emscripten",
     ignore = "default build has no pthreads (-pthread requires SharedArrayBuffer + COOP/COEP from host)"
 )]
+#[cfg_attr(
+    all(target_arch = "wasm32", target_os = "unknown"),
+    ignore = "wasm32-unknown-unknown has no threads"
+)]
 fn manifold_send_across_thread() {
     let cube = Manifold::cube(10.0, 10.0, 10.0, true);
     let vol = std::thread::spawn(move || cube.volume()).join().unwrap();
@@ -1782,6 +1794,10 @@ fn manifold_send_across_thread() {
 #[cfg_attr(
     target_os = "emscripten",
     ignore = "default build has no pthreads (-pthread requires SharedArrayBuffer + COOP/COEP from host)"
+)]
+#[cfg_attr(
+    all(target_arch = "wasm32", target_os = "unknown"),
+    ignore = "wasm32-unknown-unknown has no threads"
 )]
 fn cross_section_send_across_thread() {
     let cs = CrossSection::square(10.0, 10.0, false);
@@ -1794,6 +1810,10 @@ fn cross_section_send_across_thread() {
     target_os = "emscripten",
     ignore = "default build has no pthreads (-pthread requires SharedArrayBuffer + COOP/COEP from host)"
 )]
+#[cfg_attr(
+    all(target_arch = "wasm32", target_os = "unknown"),
+    ignore = "wasm32-unknown-unknown has no threads"
+)]
 fn bounding_box_send_across_thread() {
     let bb = BoundingBox::new([0.0, 0.0, 0.0], [10.0, 10.0, 10.0]);
     let center = std::thread::spawn(move || bb.center()).join().unwrap();
@@ -1805,6 +1825,10 @@ fn bounding_box_send_across_thread() {
     target_os = "emscripten",
     ignore = "default build has no pthreads (-pthread requires SharedArrayBuffer + COOP/COEP from host)"
 )]
+#[cfg_attr(
+    all(target_arch = "wasm32", target_os = "unknown"),
+    ignore = "wasm32-unknown-unknown has no threads"
+)]
 fn rect_send_across_thread() {
     let r = Rect::new([0.0, 0.0], [10.0, 10.0]);
     let center = std::thread::spawn(move || r.center()).join().unwrap();
@@ -1815,6 +1839,10 @@ fn rect_send_across_thread() {
 #[cfg_attr(
     target_os = "emscripten",
     ignore = "default build has no pthreads (-pthread requires SharedArrayBuffer + COOP/COEP from host)"
+)]
+#[cfg_attr(
+    all(target_arch = "wasm32", target_os = "unknown"),
+    ignore = "wasm32-unknown-unknown has no threads"
 )]
 fn meshgl64_send_across_thread() {
     let cube = Manifold::cube(5.0, 5.0, 5.0, false);
@@ -1830,6 +1858,10 @@ fn meshgl64_send_across_thread() {
 #[cfg_attr(
     target_os = "emscripten",
     ignore = "default build has no pthreads (-pthread requires SharedArrayBuffer + COOP/COEP from host)"
+)]
+#[cfg_attr(
+    all(target_arch = "wasm32", target_os = "unknown"),
+    ignore = "wasm32-unknown-unknown has no threads"
 )]
 fn manifold_sync_concurrent_reads() {
     let cube = std::sync::Arc::new(Manifold::cube(10.0, 10.0, 10.0, true));
@@ -1850,6 +1882,10 @@ fn manifold_sync_concurrent_reads() {
     target_os = "emscripten",
     ignore = "default build has no pthreads (-pthread requires SharedArrayBuffer + COOP/COEP from host)"
 )]
+#[cfg_attr(
+    all(target_arch = "wasm32", target_os = "unknown"),
+    ignore = "wasm32-unknown-unknown has no threads"
+)]
 fn cross_section_sync_concurrent_reads() {
     let cs = std::sync::Arc::new(CrossSection::square(10.0, 10.0, false));
     let handles: Vec<_> = (0..4)
@@ -1868,6 +1904,10 @@ fn cross_section_sync_concurrent_reads() {
 #[cfg_attr(
     target_os = "emscripten",
     ignore = "default build has no pthreads (-pthread requires SharedArrayBuffer + COOP/COEP from host)"
+)]
+#[cfg_attr(
+    all(target_arch = "wasm32", target_os = "unknown"),
+    ignore = "wasm32-unknown-unknown has no threads"
 )]
 fn meshgl64_sync_concurrent_reads() {
     let cube = Manifold::cube(5.0, 5.0, 5.0, false);
@@ -2013,6 +2053,10 @@ fn warp_callback_doesnt_crash_on_identity() {
 }
 
 #[test]
+#[cfg_attr(
+    panic = "abort",
+    ignore = "needs unwinding: with panic=abort a panic ends the process"
+)]
 fn warp_callback_panic_resumes_after_ffi() {
     let cube = Manifold::cube(5.0, 5.0, 5.0, true);
     let result = std::panic::catch_unwind(|| {
@@ -2022,6 +2066,10 @@ fn warp_callback_panic_resumes_after_ffi() {
 }
 
 #[test]
+#[cfg_attr(
+    panic = "abort",
+    ignore = "needs unwinding: with panic=abort a panic ends the process"
+)]
 fn set_properties_callback_panic_resumes_after_ffi() {
     let cube = Manifold::cube(5.0, 5.0, 5.0, true);
     let result = std::panic::catch_unwind(|| {
@@ -2031,6 +2079,10 @@ fn set_properties_callback_panic_resumes_after_ffi() {
 }
 
 #[test]
+#[cfg_attr(
+    panic = "abort",
+    ignore = "needs unwinding: with panic=abort a panic ends the process"
+)]
 fn from_sdf_callback_panic_resumes_after_ffi() {
     let result = std::panic::catch_unwind(|| {
         let _ = Manifold::from_sdf(
@@ -2045,6 +2097,10 @@ fn from_sdf_callback_panic_resumes_after_ffi() {
 }
 
 #[test]
+#[cfg_attr(
+    panic = "abort",
+    ignore = "needs unwinding: with panic=abort a panic ends the process"
+)]
 fn from_sdf_seq_callback_panic_resumes_after_ffi() {
     let result = std::panic::catch_unwind(|| {
         let _ = Manifold::from_sdf_seq(
@@ -2066,6 +2122,10 @@ fn cross_section_warp_identity() {
 }
 
 #[test]
+#[cfg_attr(
+    panic = "abort",
+    ignore = "needs unwinding: with panic=abort a panic ends the process"
+)]
 fn cross_section_warp_callback_panic_resumes_after_ffi() {
     let cs = CrossSection::square(10.0, 10.0, false);
     let result = std::panic::catch_unwind(|| {
@@ -2942,6 +3002,10 @@ fn manifold_boolean_subtract_and_intersect() {
     target_os = "emscripten",
     ignore = "default build has no pthreads (-pthread requires SharedArrayBuffer + COOP/COEP from host)"
 )]
+#[cfg_attr(
+    all(target_arch = "wasm32", target_os = "unknown"),
+    ignore = "wasm32-unknown-unknown has no threads"
+)]
 fn meshgl_is_send() {
     let cube = Manifold::cube(5.0, 5.0, 5.0, false);
     let (verts, n_props, indices) = cube.to_mesh_f32();
@@ -3034,6 +3098,10 @@ fn execution_context_cancel_is_sticky() {
 #[cfg_attr(
     target_os = "emscripten",
     ignore = "default build has no pthreads (-pthread requires SharedArrayBuffer + COOP/COEP from host)"
+)]
+#[cfg_attr(
+    all(target_arch = "wasm32", target_os = "unknown"),
+    ignore = "wasm32-unknown-unknown has no threads"
 )]
 fn execution_context_cross_thread_cancel() {
     use std::sync::Arc;
@@ -3480,6 +3548,10 @@ fn warp_batch_non_finite_gives_empty_error() {
 
 #[test]
 #[should_panic(expected = "boom in warp_batch")]
+#[cfg_attr(
+    panic = "abort",
+    ignore = "needs unwinding: with panic=abort a panic ends the process"
+)]
 fn warp_batch_resumes_a_panic() {
     let _ = Manifold::cube(1.0, 1.0, 1.0, false).warp_batch(|_| panic!("boom in warp_batch"));
 }
@@ -3503,6 +3575,10 @@ fn cross_section_warp_batch_matches_warp() {
 
 #[test]
 #[should_panic(expected = "boom in cs warp_batch")]
+#[cfg_attr(
+    panic = "abort",
+    ignore = "needs unwinding: with panic=abort a panic ends the process"
+)]
 fn cross_section_warp_batch_resumes_a_panic() {
     let _ = CrossSection::square(1.0, 1.0, false).warp_batch(|_| panic!("boom in cs warp_batch"));
 }
@@ -3580,4 +3656,27 @@ fn meshgl_face_id_is_empty_without_input_face_ids() {
     // Upstream no longer fills faceID from its coplanar-face calculation.
     let m = Manifold::cube(2.0, 2.0, 2.0, true).to_meshgl();
     assert!(m.face_id().is_empty());
+}
+
+#[test]
+fn reflection_with_underflowing_determinant_keeps_orientation() {
+    // The determinant of this transform underflows to zero, so manifold
+    // finds the reflection by rescaling each column with frexp/scalbn
+    // and keeps the triangles outward. Measure the volume after scaling
+    // the vertices back up, since at 1e-110 it underflows too.
+    let s = 1e-110;
+    let m = Manifold::cube(2.0, 3.0, 4.0, false).scale(s, s, -s);
+    let (verts, n_props, tris) = m.to_mesh_f64();
+    let p = |i: u64| {
+        let i = i as usize * n_props;
+        [verts[i] / s, verts[i + 1] / s, verts[i + 2] / s]
+    };
+    let mut volume = 0.0;
+    for t in tris.chunks(3) {
+        let (a, b, c) = (p(t[0]), p(t[1]), p(t[2]));
+        volume += (a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0])
+            + a[2] * (b[0] * c[1] - b[1] * c[0]))
+            / 6.0;
+    }
+    assert_relative_eq!(volume, 24.0, epsilon = 1e-9);
 }

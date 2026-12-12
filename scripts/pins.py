@@ -15,7 +15,6 @@ the real one, silently. A strict one turns any reshaping into an error.
 
     python3 scripts/pins.py manifold          # MANIFOLD_VERSION, as written
     python3 scripts/pins.py manifold --tag    # X.Y.Z, or fail unless vX.Y.Z
-    python3 scripts/pins.py shim              # WASM_CXX_SHIM_TAG
     python3 scripts/pins.py sys-dir           # the sys crate, from the root
 
 The sys crate is found by its `links = "manifold"` key rather than by name,
@@ -92,7 +91,6 @@ def pins():
     # name -> (file, exact declaration up to the opening quote)
     return {
         "manifold": (sys_path / "build.rs", 'pub(crate) const MANIFOLD_VERSION: &str = "'),
-        "shim": (sys_path / "build/wasm.rs", 'const WASM_CXX_SHIM_TAG: &str = "'),
     }
 
 
@@ -104,7 +102,7 @@ def __getattr__(name):
     raise AttributeError(f"module 'pins' has no attribute {name!r}")
 
 
-NAMES = ("manifold", "shim")
+NAMES = ("manifold",)
 
 
 def read(name):

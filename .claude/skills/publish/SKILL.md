@@ -81,21 +81,18 @@ Tagging and the GitHub Release happen after publishing, in Post-publish.
 
 ### 6. Dry run
 
-Run a dry run for each crate in publish order:
+A verified dry run builds the packaged crate against crates.io, so it works only once the crates it depends on are published at the versions it needs. Before publishing anything, dry-run only the crates whose dependencies are already on crates.io (usually just `manifold3d-sys`):
 
 ```
 cargo publish --dry-run -p manifold3d-sys
-cargo publish --dry-run -p manifold-csg-sys
-cargo publish --dry-run -p manifold3d
-cargo publish --dry-run -p manifold-csg
 ```
 
-Facade dry runs will fail if their canonical counterparts aren't already on crates.io at the expected version — this is expected for first publish and version bumps. The real dry-run validation for facades happens after their canonical is published.
+Each of the other three depends on a crate this release also bumps (`manifold-csg-sys` and `manifold3d` on the new `manifold3d-sys`, `manifold-csg` on the new `manifold3d`). Dry-run each one right before publishing it (see "Publish" below), once the crate it depends on is in the index. Until then, `cargo package --list -p <crate>` covers the file list.
 
 For each crate, check:
 - **Crate size** — warn if over 500KB (we don't vendor C++ source, so it should be small)
 - **File list** — `cargo package --list -p <crate>` — verify no secrets, build artifacts, or unnecessary files are included
-- **License files** — `LICENSE-APACHE` must be present (Apache-2.0 only from 0.5.0 for the safe crates and 4.0.0 for the sys crates)
+- **License files**: `LICENSE-APACHE` must be present in all four. `manifold3d-sys` from 4.0.1 also ships `wasm32-uu/LICENSES/` (`LICENSE-musl`, `LICENSE-llvm`, `README.md`), and its license field is `Apache-2.0 AND MIT AND Apache-2.0 WITH LLVM-exception`. The other three are Apache-2.0.
 
 ### 7. docs.rs build simulation
 
@@ -134,7 +131,7 @@ Dependencies must reach crates.io before their dependents:
 3. `manifold3d` (depends on `manifold3d-sys`)
 4. `manifold-csg` (facade of `manifold3d`)
 
-Between each publish, crates.io may take a moment to index the new version. If the next publish fails with "no matching package", wait and retry.
+Between each publish, crates.io may take a moment to index the new version. If the next publish fails with "no matching package", wait and retry. Before each of the last three, run its `cargo publish --dry-run -p <crate>` (see "Dry run") once the crate before it is indexed.
 
 ```
 cargo publish -p manifold3d-sys

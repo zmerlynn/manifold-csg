@@ -42,13 +42,13 @@ jobs:
           targets: wasm32-unknown-unknown
 
       # Same toolchain setup as the wasm32-uu CI lane.
-      - name: Install LLVM 20 + libc++ + lld
+      - name: Install LLVM 20 + libc++
         run: |
           wget -qO- https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/keyrings/llvm.asc > /dev/null
           echo "deb [signed-by=/etc/apt/keyrings/llvm.asc] http://apt.llvm.org/$(lsb_release -cs)/ llvm-toolchain-$(lsb_release -cs)-20 main" | sudo tee /etc/apt/sources.list.d/llvm.list
           sudo apt-get update
           # binaryen ships wasm-opt, which build.sh runs post-cargo for ~20% smaller artifacts.
-          sudo apt-get install -y clang-20 lld-20 libc++-20-dev libc++abi-20-dev binaryen
+          sudo apt-get install -y clang-20 llvm-20 libc++-20-dev binaryen
 
       # Separate cache namespace from CI's wasm32-uu lane so they don't fight.
       # Cache key splits the hash into two parts so the restore-keys prefix

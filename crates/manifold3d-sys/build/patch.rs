@@ -6,8 +6,8 @@
 //! cache survive across runs (a stamp mismatch caused a fresh clone, but
 //! some patches now match upstream and don't need to apply).
 //!
-//! No-op when the patches directory doesn't exist, which is the common
-//! case after our outstanding carry-patches landed upstream. Called by
+//! No-op when the patches directory has no `*.patch` files, the usual
+//! case once our carry-patches have landed upstream. Called by
 //! `super::fetch` after the source tree is on disk.
 
 use std::{path::Path, process::Command};

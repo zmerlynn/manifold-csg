@@ -183,33 +183,56 @@ dump_file "$HOME/.cargo/config.toml"
 
 section "Cached build state"
 # Walk target/ for the most recent manifold3d-sys build dir and
-# report on the cached wasm-cxx-shim / Clipper2 / manifold artifacts
+# report on the cached manifold clone, build tree and runtime archive
 # that build.rs leaves there. Useful for diagnosing stale-cache issues
 # and for confirming what the build was configured against.
 shopt -s nullglob
+# Honor CARGO_TARGET_DIR like cargo does. Cargo before 1.100 puts the
+# build script's out dir at build/manifold3d-sys-<hash>/out, and 1.100
+# at build/manifold3d-sys/<hash>/out, so look for both.
+target_dir="${CARGO_TARGET_DIR:-target}"
+printf 'target dir:  %s\n' "$target_dir"
 build_dirs=()
-for d in target/*/build/manifold3d-sys-*/out target/wasm32-unknown-unknown/*/build/manifold3d-sys-*/out; do
+for d in "$target_dir"/*/build/manifold3d-sys-*/out \
+         "$target_dir"/*/build/manifold3d-sys/*/out \
+         "$target_dir"/wasm32-unknown-unknown/*/build/manifold3d-sys-*/out \
+         "$target_dir"/wasm32-unknown-unknown/*/build/manifold3d-sys/*/out; do
     [ -d "$d" ] && build_dirs+=("$d")
 done
 if [ "${#build_dirs[@]}" -eq 0 ]; then
-    printf '(no manifold3d-sys build dirs under target/ — nothing cached yet)\n'
+    printf '(no manifold3d-sys build dirs under %s - nothing cached yet)\n' "$target_dir"
 else
-    # Pick the most recently modified one. `ls -td` is portable enough.
+    # Prefer build dirs that hold a wasm32-uu build, since a host build
+    # of manifold3d-sys leaves an out dir here too. Then pick the most
+    # recently modified one. `ls -td` is portable enough.
+    wasm_dirs=()
+    for d in "${build_dirs[@]}"; do
+        [ -d "$d/manifold-build-wasm32-uu" ] && wasm_dirs+=("$d")
+    done
+    if [ "${#wasm_dirs[@]}" -gt 0 ]; then
+        build_dirs=("${wasm_dirs[@]}")
+    else
+        printf '(no wasm32-uu build found, showing the newest host build dir)\n'
+    fi
     out_dir=$(ls -td "${build_dirs[@]}" 2>/dev/null | head -1)
     printf 'most recent: %s\n' "$out_dir"
-    for stamp in .shim-version-stamp .clipper2-version-stamp .manifold-wasm32-uu-version-stamp; do
+    # build/fetch.rs writes these next to manifold-src/: the pinned
+    # manifold version and a hash of the carry-patches applied.
+    for stamp in .version-stamp .patch-stamp; do
         if [ -f "$out_dir/$stamp" ]; then
             printf '%s: %s\n' "$stamp" "$(cat "$out_dir/$stamp")"
         else
             printf '%s: (missing)\n' "$stamp"
         fi
     done
-    for lib in wasm-cxx-shim-build/libc/libwasm-cxx-shim-libc.a \
-               wasm-cxx-shim-build/libcxx/libwasm-cxx-shim-libcxx.a \
-               wasm-cxx-shim-build/libm/libwasm-cxx-shim-libm.a \
+    if [ -d "$out_dir/manifold-src" ]; then
+        printf 'manifold-src: present\n'
+    else
+        printf 'manifold-src: (missing)\n'
+    fi
+    for lib in libmanifold_wasm_rt.a \
                manifold-build-wasm32-uu/src/libmanifold.a \
-               manifold-build-wasm32-uu/bindings/c/libmanifoldc.a \
-               manifold-build-wasm32-uu/_deps/clipper2-build/libClipper2.a; do
+               manifold-build-wasm32-uu/bindings/c/libmanifoldc.a; do
         if [ -f "$out_dir/$lib" ]; then
             size=$(wc -c < "$out_dir/$lib" | tr -d ' ')
             printf '  %s (%s bytes)\n' "$lib" "$size"
@@ -217,23 +240,27 @@ else
             printf '  %s (missing)\n' "$lib"
         fi
     done
-    # Pull a few interesting lines out of CMakeCache.txt — the full
-    # file is huge and noisy; these tell us what compiler + flags
-    # cmake locked in.
-    for cache in wasm-cxx-shim-build/CMakeCache.txt manifold-build-wasm32-uu/CMakeCache.txt; do
-        path="$out_dir/$cache"
-        if [ -f "$path" ]; then
-            printf '\n--- %s (selected lines) ---\n' "$cache"
-            grep -E '^(CMAKE_(C|CXX)_COMPILER|CMAKE_TOOLCHAIN_FILE|CMAKE_(C|CXX)_FLAGS_INIT|CMAKE_BUILD_TYPE|FETCHCONTENT_SOURCE_DIR_CLIPPER2):' "$path" || \
-                printf '(no matching lines)\n'
-        fi
-    done
-    # CMake's own diagnostic logs — when configure fails these are
-    # the gold-standard artifacts.
-    for log in wasm-cxx-shim-build/CMakeFiles/CMakeError.log \
-               wasm-cxx-shim-build/CMakeFiles/CMakeOutput.log \
-               manifold-build-wasm32-uu/CMakeFiles/CMakeError.log \
-               manifold-build-wasm32-uu/CMakeFiles/CMakeOutput.log; do
+    # build.rs finds the manifold archives by walking the build tree, so
+    # list whatever is there in case the layout moved.
+    if [ -d "$out_dir/manifold-build-wasm32-uu" ]; then
+        printf -- '--- archives under manifold-build-wasm32-uu ---\n'
+        find "$out_dir/manifold-build-wasm32-uu" -name '*.a' 2>/dev/null || true
+    fi
+    # Pull a few interesting lines out of CMakeCache.txt. The full file
+    # is huge and noisy. These tell us what compiler and flags cmake
+    # locked in.
+    path="$out_dir/manifold-build-wasm32-uu/CMakeCache.txt"
+    if [ -f "$path" ]; then
+        printf '\n--- manifold-build-wasm32-uu/CMakeCache.txt (selected lines) ---\n'
+        grep -E '^(CMAKE_(C|CXX)_COMPILER|CMAKE_AR|CMAKE_RANLIB|CMAKE_TOOLCHAIN_FILE|CMAKE_(C|CXX)_FLAGS|CMAKE_BUILD_TYPE|CMAKE_HOME_DIRECTORY|MANIFOLD_[A-Z_]+):' "$path" || \
+            printf '(no matching lines)\n'
+    fi
+    # CMake's own diagnostic logs. When configure fails these are the
+    # most useful artifacts. CMakeConfigureLog.yaml replaced the two
+    # .log files in CMake 3.26.
+    for log in manifold-build-wasm32-uu/CMakeFiles/CMakeError.log \
+               manifold-build-wasm32-uu/CMakeFiles/CMakeOutput.log \
+               manifold-build-wasm32-uu/CMakeFiles/CMakeConfigureLog.yaml; do
         tail_file "$out_dir/$log" 200
     done
 fi

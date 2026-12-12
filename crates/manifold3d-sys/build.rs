@@ -21,10 +21,8 @@ use std::sync::OnceLock;
 /// only compares tags -- it skips a SHA pin on the assumption that one was
 /// chosen on purpose and needs no reminder.
 ///
-/// Used by both the host build (which clones this directly) and the
-/// wasm-uu build (which passes it through to the shim's
-/// `wasm_cxx_shim_add_manifold()` helper as `MANIFOLD_GIT_TAG`, so both
-/// paths build against the same C API surface).
+/// Used by both the host build and the wasm-uu build, which share the same
+/// clone, so both build against the same C API surface.
 ///
 /// **Keep the line below exactly this shape**: `pub(crate) const
 /// MANIFOLD_VERSION: &str = "...";`, alone on its line, with no trailing
@@ -73,8 +71,7 @@ fn cmake_parallel_args() -> [String; 2] {
 fn cmake_launcher_args() -> Vec<String> {
     // Memoize across the multiple call sites so the rerun-if-env-changed
     // directives and the user-facing `cargo:warning` fire exactly once
-    // per build-script run, even on the wasm32-uu path that invokes cmake
-    // configure twice (shim build + manifold wrapper build).
+    // per build-script run, even if a path invokes cmake more than once.
     static ARGS: OnceLock<Vec<String>> = OnceLock::new();
     ARGS.get_or_init(|| {
         println!("cargo:rerun-if-env-changed=MANIFOLD3D_NO_SCCACHE");
@@ -359,8 +356,7 @@ fn main() {
     let is_emscripten = target_os == "emscripten";
     // wasm32-unknown-unknown — bare wasm without WASI or Emscripten. Browser
     // target for wasm-bindgen consumers. Has its own dedicated build path
-    // that consumes wasm-cxx-shim for the C/C++ runtime; the rest of this
-    // function (clone manifold, host cmake, etc.) is bypassed.
+    // (build/wasm.rs) that supplies the C/C++ runtime the target lacks.
     let is_wasm_unknown_unknown =
         target_arch == "wasm32" && target_os == "unknown" && target_env.is_empty();
 
