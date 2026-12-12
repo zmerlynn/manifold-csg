@@ -155,7 +155,8 @@ fn find_llvm() -> (PathBuf, PathBuf, Vec<PathBuf>) {
          Tried: {candidates:?}\n\
          Install via:\n\
          \x20  - macOS:  brew install llvm  (then add to PATH per brew's instructions)\n\
-         \x20  - Debian: apt install clang-20 llvm-20 libc++-20-dev\n\
+         \x20  - Debian: apt install clang-20 llvm-20 libc++-20-dev (libc++ 20.1.8 or later,\n\
+         \x20    from apt.llvm.org on Ubuntu 24.04, whose own libc++-20 is 20.1.2)\n\
          Or set WASM_CXX_SHIM_LLVM_BIN_DIR to the directory containing clang++\n\
          (and ensure ../include/c++/v1 contains libc++ headers).\n\
          See docs/plans/wasm-unknown-unknown.md."

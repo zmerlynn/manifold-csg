@@ -215,7 +215,9 @@ Requirements:
 
 - A wasm-capable LLVM 20+ install:
   - macOS: `brew install llvm` (then add `/opt/homebrew/opt/llvm/bin` to PATH)
-  - Debian: `apt install clang-20 llvm-20 libc++-20-dev`
+  - Debian: `apt install clang-20 llvm-20 libc++-20-dev`, with libc++ 20.1.8 or
+    later. Ubuntu 24.04's own libc++-20 is 20.1.2, which does not build, so take
+    LLVM 20 from [apt.llvm.org](https://apt.llvm.org/) there.
 - Rust target: `rustup target add wasm32-unknown-unknown`
 - If LLVM is in a non-standard location, set
   `WASM_CXX_SHIM_LLVM_BIN_DIR=/path/to/llvm/bin` in your environment.
