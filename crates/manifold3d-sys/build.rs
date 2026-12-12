@@ -343,6 +343,9 @@ fn main() {
     // docs.rs builds with --network=none, so we can't clone manifold3d.
     // The FFI declarations are just extern signatures — skip the C build
     // entirely and let rustdoc generate docs from the Rust source alone.
+    // Tracked, so a later build without it does not reuse this empty run:
+    // the rerun-if-env-changed lines above turn off cargo's default rerun.
+    println!("cargo:rerun-if-env-changed=DOCS_RS");
     if env::var("DOCS_RS").is_ok() {
         return;
     }
